@@ -3764,14 +3764,14 @@ dialog .paper p {
 }
 /* Sayfa altı */
 footer {
-  padding: 56px 7% 40px;
+  padding: 40px 7% 24px;
   background: #0a080c;
 }
 .ends {
   display: grid;
-  grid-template-columns: 1.7fr 1fr 1fr 1.2fr;
-  gap: 36px 32px;
-  padding-bottom: 36px;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 28px clamp(36px, 6vw, 96px);
+  padding-bottom: 28px;
 }
 .sign img {
   width: 210px;
@@ -3797,7 +3797,7 @@ footer nav b {
 footer nav :is(a, button) {
   min-height: 0;
   margin: 0;
-  padding: 7px 0;
+  padding: 5px 0;
   border: 0;
   background: none;
   font-size: 15px;
@@ -3813,11 +3813,18 @@ footer nav :is(a, button):hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.rights {
-  max-width: none;
-  margin: 0;
-  padding-top: 22px;
+.base {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px 40px;
+  /* sağdaki yukarı düğmesine yer */
+  padding: 18px max(0px, 80px - 7vw) 0 0;
   border-top: 1px solid #ffffff1f;
+}
+.rights {
+  max-width: 62ch;
+  margin: 0;
   font-size: 13.5px;
   color: #948a91;
 }
@@ -3864,11 +3871,10 @@ footer nav :is(a, button):hover {
 }
 footer .maker {
   display: grid;
-  justify-items: center;
-  gap: 10px;
-  width: max-content;
-  margin: 34px auto 0;
-  font-size: 14px;
+  flex: none;
+  justify-items: end;
+  gap: 7px;
+  font-size: 13.5px;
   text-decoration: none;
   color: #a99ea5;
 }
@@ -4009,7 +4015,8 @@ footer {
       #0a080c;
   }
   .ends {
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
   }
   .sign {
     grid-column: 1 / -1;
@@ -4033,12 +4040,24 @@ footer {
   }
   .ends {
     grid-template-columns: 1fr 1fr;
+    justify-content: stretch;
+    gap: 24px 20px;
+  }
+  .ends nav:last-child {
+    grid-area: 2 / 2 / span 2;
+  }
+  .base {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  footer .maker {
+    justify-items: start;
   }
   footer {
-    padding: 44px 5% 84px;
+    padding: 34px 5% 26px;
   }
   footer nav :is(a, button) {
-    padding: 10px 0;
+    padding: 8px 0;
   }
   #up {
     right: 14px;
