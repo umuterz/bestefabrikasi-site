@@ -1,4 +1,4 @@
-// V4 temasının geçici önizlemesi: sunucu yerine durum.json'daki örnek verileri kullanır, hiçbir yere veri göndermez.
+// Sunucusuz önizleme (GitHub Pages): sunucu yerine durum.json'daki örnek verileri kullanır, hiçbir yere veri göndermez.
 const roller = { guest: 'Ziyaretçi', artist: 'Sanatçı', composer: 'Besteci', staff: 'Yönetici' };
 const istenen = new URLSearchParams(location.search).get('rol');
 const rol = Object.hasOwn(roller, istenen ?? '') ? istenen : 'guest';
