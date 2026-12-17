@@ -265,6 +265,29 @@ function catalog() {
     )
     .join('');
 }
+// Ana sayfadaki vitrin: mümkünse dört ayrı türden birer beste.
+function picks() {
+  const can = me?.role === 'artist' && me.status === 'approved',
+    all = can ? state.works : state.catalog,
+    first = all.filter((w, i) => all.findIndex((x) => x.genre === w.genre) === i),
+    items = [...first, ...all.filter((w) => !first.includes(w))].slice(0, 4);
+  $('vitrin').hidden = items.length < 4;
+  $('picks').innerHTML = items
+    .map(
+      (w) =>
+        '<article class="disc">' +
+        (can ? btn('<i>▶</i>', 'listen', w.id) : btn('<i></i>', 'open', 'artist')).replace(
+          '<button',
+          '<button aria-label="' + esc(w.title) + (can ? ' · Dinle' : ' · Dinleme başvurusu') + '"',
+        ) +
+        '<strong>' +
+        esc(w.title) +
+        '</strong><small>' +
+        esc(w.genre) +
+        '</small></article>',
+    )
+    .join('');
+}
 const vocals = ['Farketmez', 'Kadın', 'Erkek', 'Düet', 'Enstrümantal'];
 labels.Farketmez = 'Her vokale uygun';
 const opt = (name, title, values) =>
@@ -952,6 +975,7 @@ function artistArea() {
   dest.innerHTML =
     '<div class="facets" id="facets">' +
     field('Arama', 'q', 'search', 'placeholder="Örn. yavaş pop"') +
+    btn('Filtreler', 'facets') +
     opt('genre', 'Tür', options('genre')) +
     opt('mood', 'Duygu', options('mood')) +
     opt('musical_key', 'Ton', options('musical_key')) +
@@ -960,6 +984,7 @@ function artistArea() {
     field('Maks. BPM', 'max', 'number', 'min="1" max="400"') +
     btn('Temizle', 'clear') +
     '</div><p id="result"></p><div id="tracks"></div>';
+  openFacets(Object.entries(filters).some(([k, v]) => k !== 'q' && v));
   for (const el of $('facets').querySelectorAll('[name]')) {
     el.value = filters[el.name] || '';
     el.oninput = () => {
@@ -968,6 +993,10 @@ function artistArea() {
     };
   }
   tracks();
+}
+function openFacets(open) {
+  $('facets').classList.toggle('open', open);
+  $('facets').querySelector('[data-do=facets]').setAttribute('aria-expanded', open);
 }
 function tracks() {
   const f = filters,
@@ -1557,6 +1586,7 @@ function render() {
       .map((g) => '<option>' + esc(g) + '</option>')
       .join('');
   catalog();
+  picks();
   if (!desk) {
     $('desk').innerHTML = '';
     return;
@@ -1596,6 +1626,9 @@ function render() {
         '</div>'
       : '') +
     '<div id="panel"></div>';
+  const strip = document.querySelector('.tabs'),
+    active = strip?.querySelector('.active');
+  if (active) strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
   panel();
 }
 async function refresh(first = false) {
@@ -1772,11 +1805,15 @@ document.addEventListener('click', async (e) => {
 
     if (op === 'close') return $('modal').close();
     if (op === 'stop') return stop();
+    if (op === 'facets') return openFacets(!$('facets').classList.contains('open'));
     if (op === 'tab') {
       filters = {};
       tab = Number(id);
-      window.scrollTo(0, 0);
+      const y = window.scrollY;
       render();
+      // Telefonda sekmeler üstte sabit kalır; sayfa başına değil sekmenin başına dönülür.
+      const narrow = matchMedia('(max-width: 1029px)').matches;
+      window.scrollTo(0, narrow ? Math.min(y, $('panel').offsetTop - 70) : 0);
       return;
     }
     if (op === 'accountbox') return openBox('password');
@@ -2000,4 +2037,10 @@ async function analyse(f) {
 }
 
 $('q').oninput = $('genre').onchange = catalog;
+// Önizleme ve demo şeridi varsa ana sayfadaki rol kartları da görünür.
+$('tour').hidden = !document.querySelector('.sandbox');
+$('tour').onclick = (e) => {
+  const role = e.target.closest('[data-tour]')?.dataset.tour;
+  if (role) document.querySelector('.sandbox [data-role=' + role + '], .sandbox [data-rol=' + role + ']').click();
+};
 refresh(true).catch(showError);
