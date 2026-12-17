@@ -36,7 +36,8 @@ const labels = {
 };
 const tabs = {
   artist: ['Keşfet', 'Favorilerim', 'Taleplerim', 'Listelerim', 'Geçmiş', 'Bildirimler'],
-  composer: ['Eserlerim', 'Beste yükle', 'Paketlerim', 'Performans', 'Gelen talepler', 'Bildirimler'],
+  // Bildirimler menüde görünmez, üstteki düğmeden açılır (o düğme 5. sırayı açar).
+  composer: ['Eserlerim', 'Beste yükle', 'Talepler', 'Performans', 'Paket ve kazanç', 'Bildirimler'],
   staff: [
     'Üyeler',
     'Eser inceleme',
@@ -79,7 +80,18 @@ const line = (title, desc, buttons = '') =>
   '</div></div>';
 const empty = (text) => '<p class="empty">' + text + '</p>';
 const field = (label, name, type = 'text', attrs = 'required') =>
-  '<label>' + label + '<input name="' + name + '" type="' + type + '" ' + attrs + '></label>';
+  type === 'password'
+    ? '<label>' +
+      label +
+      '<span class="secret"><input name="' +
+      name +
+      '" type="password" ' +
+      attrs +
+      '><button type="button" data-do="reveal" aria-label="Şifreyi göster">Göster</button></span></label>'
+    : '<label>' + label + '<input name="' + name + '" type="' + type + '" ' + attrs + '></label>';
+// Pencerelerin altındaki yazı içi bağlantılar
+const link = (text, value) =>
+  '<button type="button" class="link" data-do="open" data-id="' + value + '">' + text + '</button>';
 const hidden = (key, v) => '<input type="hidden" name="' + key + '" value="' + esc(v) + '">';
 const form = (op, body, submit) =>
   '<form data-op="' + op + '">' + body + '<button class="primary">' + submit + '</button></form>';
@@ -101,22 +113,76 @@ const select = (name, values, current) =>
     .join('') +
   '</select>';
 const password = field(
-  'Şifre · en az 10 karakter',
+  '<span>Şifre <small>en az 10 karakter</small></span>',
   'password',
   'password',
-  'required minlength="10" maxlength="128"',
+  'required minlength="10" maxlength="128" autocomplete="new-password"',
 );
-const email = field('E-posta', 'email', 'email');
+const newPassword = password.replace('Şifre <', 'Yeni şifre <');
+const email = field('E-posta', 'email', 'email', 'required autocomplete="email"');
 function toast(msg) {
   $('notice').textContent = msg;
   $('notice').hidden = false;
   clearTimeout(timer);
   timer = setTimeout(() => ($('notice').hidden = true), 4200);
 }
-function modal(title, html) {
+// Giriş ve başvuru pencerelerinin yan bölmesi. Yalnızca sitenin gerçekten yaptıkları yazılır.
+const sides = {
+  composer: [
+    'Besten emin ellerde.',
+    [
+      'Kaydın, tarihi ve dijital özetiyle saklanır',
+      'Yalnızca onayladığımız sanatçılar dinler',
+      'Talep ve görüşmeleri ekibimiz yürütür',
+    ],
+  ],
+  artist: [
+    'Sesine yakışan besteyi bul.',
+    [
+      'Her başvuruyu ekibimiz inceler',
+      'Onaydan sonra kayıtları dinler, listelersin',
+      'Talebini gönder, görüşmeyi biz yürütelim',
+    ],
+  ],
+  login: ['Her beste sesini arar.', []],
+};
+// look: pencerenin görünümü (composer, artist, login: yan bölmeli; wide: geniş)
+function modal(title, html, look = '') {
+  const [line, points] = sides[look] || [];
   $('error').textContent = '';
-  $('content').innerHTML = '<h2>' + esc(title) + '</h2>' + html;
-  $('modal').showModal();
+  $('content').after($('error'));
+  $('modal').className = look + (line ? ' split' : '');
+  $('side').innerHTML = line
+    ? '<strong>' + line + '</strong>' + (points.length ? '<ul><li>' + points.join('</li><li>') + '</li></ul>' : '')
+    : '';
+  if (line) $('side').prepend(document.querySelector('header img').cloneNode());
+  $('content').innerHTML = '<h2 id="heading">' + esc(title) + '</h2>' + html;
+  if (!$('modal').open) $('modal').showModal();
+  $('content').parentNode.scrollTop = 0;
+  // Telefonda klavye kendiliğinden açılmasın.
+  if (matchMedia('(hover: hover)').matches)
+    $('content').querySelector('input:not([type=hidden]), textarea')?.focus();
+}
+// Tarayıcının gri onay kutusu yerine sitenin kendi sorusu
+function ask(question, detail, yes = 'Onayla') {
+  return new Promise((done) => {
+    const box = $('ask');
+    box.innerHTML =
+      '<h2 id="question">' +
+      esc(question) +
+      '</h2><p>' +
+      esc(detail) +
+      '</p><div class="buttons"><button type="button">Vazgeç</button><button type="button" class="primary" value="1">' +
+      esc(yes) +
+      '</button></div>';
+    box.returnValue = '';
+    box.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (b) box.close(b.value);
+    };
+    box.onclose = () => done(box.returnValue === '1');
+    box.showModal();
+  });
 }
 async function api(op, body) {
   const upload = body instanceof FormData;
@@ -136,8 +202,10 @@ async function api(op, body) {
   return data;
 }
 function showError(e) {
-  if ($('modal').open) $('error').textContent = e.message;
-  else toast(e.message);
+  if (!$('modal').open) return toast(e.message);
+  // Hata, gözün olduğu yerde: gönder düğmesinin hemen üstünde.
+  $('content').querySelector('form > .primary')?.before($('error'));
+  $('error').textContent = e.message;
 }
 function stop() {
   savePosition();
@@ -196,12 +264,12 @@ function openBox(kind, id) {
   if (kind === 'info')
     return modal(
       'Nasıl çalışır?',
-      '<h3>01　Eserleri keşfet</h3><p>Başlık veya türe göre arama yap. Demoları dinlemek için sanatçı profili oluştur.</p><h3>02　Sesini bul</h3><p>Ekibimiz profilini onayladığında demoları dinleyebilir, favorilerine ekleyebilirsin.</p><h3>03　Talebini ilet</h3><p>Beğendiğin eser için talep gönder. Görüşmeleri Beste Fabrikası ekibi yönetir.</p>',
+      '<ol class="steps"><li><h3>Eserleri keşfet</h3><p>Başlık veya türe göre arama yap. Demoları dinlemek için sanatçı profili oluştur.</p></li><li><h3>Sesini bul</h3><p>Ekibimiz profilini onayladığında demoları dinleyebilir, favorilerine ekleyebilirsin.</p></li><li><h3>Talebini ilet</h3><p>Beğendiğin eser için talep gönder. Görüşmeleri Beste Fabrikası ekibi yönetir.</p></li></ol>',
     );
   if (kind === 'password')
     return modal(
       'Şifre değiştir',
-      form('password', field('Mevcut şifren', 'old', 'password') + password, 'Güncelle'),
+      form('password', field('Mevcut şifren', 'old', 'password', 'required autocomplete="current-password"') + newPassword, 'Güncelle'),
     );
   if (kind === 'request')
     return modal(
@@ -247,9 +315,10 @@ function openBox(kind, id) {
       'Şifreni mi unuttun?',
       '<p>Hesabının e-posta adresini yaz, sana yeni şifre belirleyebileceğin bir bağlantı gönderelim.</p>' +
         form('forgot', email, 'Bağlantı gönder') +
-        '<p>' +
-        btn('Girişe dön', 'open', 'login') +
+        '<p class="alt">' +
+        link('Girişe dön', 'login') +
         '</p>',
+      'login',
     );
   if (state.setup) kind = 'staff';
   if (state.closed && kind !== 'login')
@@ -257,16 +326,29 @@ function openBox(kind, id) {
       'Başvurular yakında açılıyor',
       '<p>Yeni üyelik şu an alınmıyor. Hesabın varsa giriş yapabilirsin.</p>' +
         btn('Giriş yap', 'open', 'login', '', true),
+      kind,
     );
   if (kind === 'login')
     return modal(
       'Giriş yap',
-      form('login', email + password, 'Giriş yap') +
-        (state.closed ? '' : '<p>' + btn('Şifremi unuttum', 'open', 'forgot') + '</p>') +
-        '<p>İlk kez mi buradasın?</p>' +
-        btn('Sanatçı başvurusu', 'open', 'artist') +
-        ' ' +
-        btn('Besteci kaydı', 'open', 'composer'),
+      form(
+        'login',
+        email +
+          field(
+            'Şifre',
+            'password',
+            'password',
+            'required maxlength="128" autocomplete="current-password"',
+          ) +
+          (state.closed ? '' : '<p class="alt forgot">' + link('Şifremi unuttum', 'forgot') + '</p>'),
+        'Giriş yap',
+      ) +
+        '<p class="alt split-top">Hesabın yok mu?<br>' +
+        link('Sanatçı başvurusu', 'artist') +
+        ' <span>·</span> ' +
+        link('Besteci kaydı', 'composer') +
+        '</p>',
+      'login',
     );
   const intro =
     kind === 'artist'
@@ -283,8 +365,10 @@ function openBox(kind, id) {
         'register',
         hidden('role', kind) +
           (kind === 'staff' ? field('Kurulum kodu', 'setup', 'password') : '') +
-          field(kind === 'artist' ? 'Sahne adı' : 'Ad soyad', 'name') +
-          field('Telefon', 'phone', 'tel') +
+          '<div class="duo">' +
+          field(kind === 'artist' ? 'Sahne adı' : 'Ad soyad', 'name', 'text', 'required autocomplete="name"') +
+          field('Telefon', 'phone', 'tel', 'required autocomplete="tel"') +
+          '</div>' +
           email +
           (kind === 'artist'
             ? field(
@@ -297,7 +381,8 @@ function openBox(kind, id) {
           password,
         kind === 'artist' ? 'Başvuruyu gönder' : 'Hesap oluştur',
       ) +
-      (kind === 'staff' ? '' : '<p>' + btn('Zaten üyeyim', 'open', 'login') + '</p>'),
+      (kind === 'staff' ? '' : '<p class="alt split-top">Zaten üye misin? ' + link('Giriş yap', 'login') + '</p>'),
+    kind === 'staff' ? '' : kind,
   );
 }
 function catalog() {
@@ -327,28 +412,318 @@ function catalog() {
     )
     .join('');
 }
+// Her bestenin kapağı bütün sitede aynıdır: önce türüne uyan, o doluysa en az kullanılan.
+const art = { Pop: 0, Alternatif: 1, Arabesk: 2, Rock: 4, 'Sanat müziği': 5, 'Halk müziği': 7 };
+function covers(extra = []) {
+  const used = Array(8).fill(0),
+    map = new Map();
+  // Yayındakiler önce: bekleyen bir eser, katalogdaki kapakları kaydırmasın.
+  const byTitle = (list) => [...list].sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+  for (const w of [...byTitle(state.catalog), ...byTitle([...(state.works || []), ...extra])]) {
+    if (map.has(w.title)) continue;
+    const least = Math.min(...used),
+      pick = [art[w.genre], 3, 6, 0, 1, 2, 4, 5, 7].find((n) => used[n] === least);
+    used[pick]++;
+    map.set(w.title, pick);
+  }
+  return map;
+}
+// Raftaki tek plak. `can`: dinleyebilir; `panel`: İncele düğmesi ve ses uyumu da görünür.
+const lp = (w, cover, can, panel, label = w.genre, foot = '') =>
+  '<article class="lp art' +
+  cover +
+  (w.status === 'changes' ? ' alert' : '') +
+  '">' +
+  btn(
+    '<span class="vinyl">' +
+      (can ? '▶' : '') +
+      '</span><span class="cover">' +
+      (panel && fits(w) ? '<em>Sesine uygun</em>' : '') +
+      esc(w.title) +
+      '</span>',
+    can ? 'listen' : 'open',
+    can ? w.id : 'artist',
+  ).replace(
+    '<button',
+    '<button aria-label="' + esc(w.title) + (can ? ' · Dinle' : ' · Dinleme başvurusu') + '"',
+  ) +
+  '<small>' +
+  esc(label) +
+  '</small>' +
+  (panel
+    ? btn('İncele', 'details', w.id).replace(
+        '<button',
+        '<button aria-label="' + esc(w.title) + ' · İncele"',
+      )
+    : '') +
+  foot +
+  '</article>';
+
+// Bestenin yolculuğu: kaçıncı durakta olduğu ve besteciye tek cümlelik haber.
+const stops = ['Yüklendi', 'İncelendi', 'Yayında', 'Dinlendi', 'Talep geldi'];
+function journey(w) {
+  if (w.sold) return [5, 'Satıldı'];
+  if (w.status === 'review') return [1, 'Ekibimiz inceliyor'];
+  if (w.status === 'changes') return [1, w.review_note || 'Ekibimiz düzeltme istedi'];
+  if (w.status === 'draft') return [2, 'Onaylandı, ödeme bekliyor'];
+  if (w.status === 'withdrawn') return [0, 'Yayından kaldırıldı'];
+  const likes = w.likes ? ' · ' + w.likes + ' favori' : '';
+  if (w.leads) return [5, w.leads + ' talep geldi · ' + w.plays + ' dinleme'];
+  if (w.plays) return [4, w.plays + ' kez dinlendi' + likes];
+  return [3, 'İlk dinlemeyi bekliyor'];
+}
+const stopList = (done, full, names = stops) =>
+  '<ol class="stops' +
+  (full ? ' full' : '') +
+  '">' +
+  names
+    .map(
+      (t, i) =>
+        '<li class="' + (i < done ? 'done' : i === done ? 'now' : '') + '"><span>' + t + '</span></li>',
+    )
+    .join('') +
+  '</ol>';
+const wishStops = ['Talep geldi', 'İletişim', 'Görüşme', 'Anlaşma'];
+// Gelen talepler: hangi beste, hangi aşamada, sırada ne var.
+function wishes() {
+  const map = covers(),
+    list = [...state.leads].sort((a, b) => (a.stage === 'closed') - (b.stage === 'closed'));
+  return (
+    heading('Gelen talepler') +
+    (list
+      .map((r) => {
+        const w = state.works.find((x) => x.title === r.title) || {},
+          done = w.sold
+            ? 4
+            : { new: 1, contacted: 2, negotiating: 3, agreed: 4, closed: 0 }[r.stage],
+          text = w.sold
+            ? 'Bu beste satıldı. Ayrıntısı Paket ve kazanç bölümünde.'
+            : {
+                new: 'Talep ekibimize ulaştı. Sırada sanatçıyla iletişim var.',
+                contacted: 'Ekibimiz sanatçıyla iletişim kurdu. Sırada koşulların görüşülmesi var.',
+                negotiating: 'Koşullar görüşülüyor.',
+                agreed: 'Anlaşma sağlandı. Sırada satışın tamamlanması var.',
+                closed:
+                  'Bu talep kapandı.' +
+                  (w.status === 'published' ? ' Besten katalogda duruyor.' : ''),
+              }[r.stage];
+        return (
+          '<article class="wish art' +
+          (map.get(r.title) ?? 0) +
+          (done ? '' : ' over') +
+          '"><span class="sleeve" aria-hidden="true"></span><div><small>' +
+          dateTR(r.created_at) +
+          '</small><h3>' +
+          esc(r.title) +
+          '</h3><p>' +
+          (done && done < 4 ? 'Bir sanatçı bu besteni istiyor. ' : '') +
+          text +
+          '</p>' +
+          (done ? stopList(done, true, wishStops) : '') +
+          '</div></article>'
+        );
+      })
+      .join('') ||
+      empty('Henüz talep yok. Bir sanatçı besteni istediğinde burada göreceksin, bildirim de gelir.'))
+  );
+}
+// Performans: önce tek cümle, sonra grafik, ayrıntı isteyene.
+function pulse() {
+  const day = (n) => new Date(Date.now() + 10800000 - n * 86400000).toISOString().slice(0, 10),
+    between = (from, to) =>
+      sum(
+        state.stats.filter((r) => r.day > day(from) && r.day <= day(to)),
+        'n',
+      ),
+    week = between(7, 0),
+    before = between(14, 7),
+    map = covers(),
+    works = state.works.filter((w) => w.listeners || w.plays || w.status === 'published'),
+    top = works.sort((a, b) => b.plays - a.plays),
+    most = Math.max(1, ...top.map((w) => w.plays)),
+    tied = top.filter((w) => w.plays === most).length > 1;
+  if (!top.length)
+    return heading('Performans') + empty('Besten yayına girince dinlemelerini burada göreceksin.');
+  return (
+    '<section class="pulse"><h2>' +
+    (week ? 'Bu hafta ' + week + ' kez dinlendin.' : 'Bu hafta henüz dinleme yok.') +
+    '</h2><p>' +
+    (week > before
+      ? 'Önceki haftadan ' + (week - before) + ' fazla. '
+      : week < before
+        ? 'Önceki hafta ' + before + ' dinleme vardı. '
+        : '') +
+    (!tied && top[0].plays ? 'En çok dinlenen besten “' + esc(top[0].title) + '”.' : '') +
+    '</p></section>' +
+    chart() +
+    heading('Bestelerin') +
+    top
+      .map(
+        (w) =>
+          '<details class="rank art' +
+          map.get(w.title) +
+          '"><summary><span class="sleeve" aria-hidden="true"></span><span><strong>' +
+          esc(w.title) +
+          '</strong><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="4"/><rect class="fill" width="' +
+          (100 * w.plays) / most +
+          '" height="4"/></svg></span><b>' +
+          w.plays +
+          '<small>dinleme</small></b></summary><dl><dt>Dinleyen sanatçı</dt><dd>' +
+          w.listeners +
+          '</dd><dt>Ortalama süre</dt><dd>' +
+          Math.round(w.avgtime) +
+          ' sn</dd><dt>Bestenin dinlenen kısmı</dt><dd>%' +
+          Math.round(100 * w.completion) +
+          '</dd><dt>Favoriye ekleyen</dt><dd>' +
+          w.likes +
+          '</dd><dt>Talep</dt><dd>' +
+          (w.sold ? 'Satıldı' : w.leads) +
+          '</dd></dl></details>',
+      )
+      .join('') +
+    '<small>Süre ve dinlenen kısım yaklaşık değerlerdir.</small>'
+  );
+}
+function earnings() {
+  const open = state.plans.filter((p) => p.enabled);
+  return (
+    heading('Satılan eserlerin') +
+    (state.deals
+      .map((x) =>
+        line(
+          x.title,
+          x.share == null ? 'Tahsilat bekleniyor' : tl(x.share),
+          x.paid ? 'Ödendi' : 'Bekliyor',
+        ),
+      )
+      .join('') || empty('Henüz satış yok. Bir besten satıldığında payını ve ödeme durumunu burada göreceksin.')) +
+    heading('Yükleme paketleri') +
+    (state.credit ? '<p>Kalan aylık yükleme hakkın: ' + state.credit + '</p>' : '') +
+    state.passes
+      .map(
+        (p) =>
+          '<p>' + p.remaining + ' hak · Bitiş ' + dateTR(new Date(p.ends_at * 1000).toISOString()) + '</p>',
+      )
+      .join('') +
+    (open.length
+      ? '<div class="grid">' +
+        open
+          .map(
+            (p) =>
+              '<article><h3>' +
+              labels[p.code] +
+              '</h3><p>' +
+              money(p.price_kurus) +
+              ' · ' +
+              p.quota +
+              ' eser</p>' +
+              (p.code === 'single'
+                ? '<small>Ödeme talebi onaylı eserin altından açılır.</small>'
+                : btn('Üyelik talep et', 'order', '', p.code)) +
+              '</article>',
+          )
+          .join('') +
+        '</div>'
+      : empty('Şu an açık bir paket yok.')) +
+    (state.orders.length ? heading('Ödeme taleplerin') + orders(false) : '')
+  );
+}
+const drafts = () =>
+  state.sketches.length
+    ? '<details class="drafts"><summary>Taslakların · ' +
+      state.sketches.length +
+      '</summary>' +
+      state.sketches
+        .map((x) =>
+          line(
+            JSON.parse(x.payload).title || 'İsimsiz taslak',
+            dateTR(x.created),
+            btn('Devam et', 'restore', x.id) + btn('Sil', 'discard', x.id),
+          ),
+        )
+        .join('') +
+      '</details>'
+    : '';
+function studio() {
+  const order = { changes: 0, draft: 1, review: 2, published: 3, withdrawn: 4 },
+    works = [...state.works].sort((a, b) => !!a.sold - !!b.sold || order[a.status] - order[b.status]),
+    map = covers(),
+    fix = works.find((w) => w.status === 'changes'),
+    lead = state.leads.find((r) => !['closed'].includes(r.stage)),
+    waiting = works.filter((w) => w.status === 'review').length,
+    sketch = state.sketches[0],
+    news = fix
+      ? '“' + fix.title + '” için ekibimiz düzeltme istedi.'
+      : lead
+        ? '“' +
+          lead.title +
+          '” için bir sanatçıdan talep geldi. ' +
+          {
+            new: 'Ekibimiz ilgileniyor.',
+            contacted: 'Ekibimiz iletişime geçti.',
+            negotiating: 'Görüşme sürüyor.',
+            agreed: 'Anlaşma sağlandı.',
+          }[lead.stage]
+        : waiting
+          ? waiting + ' eserin incelemede. Sonuç çıkınca bildirim gelir.'
+          : 'Telefonuna mırıldandığın bir kayıt bile yeter.';
+  const cards = works.map((w) => {
+    const [done, text] = journey(w);
+    return lp(
+      w,
+      map.get(w.title),
+      true,
+      true,
+      w.sold ? 'Satıldı' : labels[w.status],
+      '<div class="path">' +
+        stopList(done) +
+        '<p>' +
+        esc(text) +
+        '</p>' +
+        (w.status === 'changes'
+          ? btn('Düzelt ve yeniden gönder', 'edit', w.id, '', true)
+          : w.status === 'draft'
+            ? btn('Ödeme talebi oluştur', 'order', w.id, '', true)
+            : '') +
+        '</div>',
+    );
+  });
+  if (!works.length || works.length % 4)
+    cards.push(
+      '<article class="lp ghost">' +
+        btn('<span class="cover"><i>＋</i>' + (works.length ? 'Sıradaki besten' : 'İlk besten') + '</span>', 'tab', '1') +
+        '</article>',
+    );
+  const rows = [];
+  while (cards.length) rows.push('<div class="shelf">' + cards.splice(0, 4).join('') + '</div>');
+  queue = works.map((w) => w.id);
+  return (
+    '<section class="spot masa"><div class="eyebrow">ÇALIŞMA MASAN</div><h2>' +
+    (works.length ? 'Yeni bir beste mi var?' : 'İlk besteni yükle') +
+    '</h2><p>' +
+    esc(news) +
+    '</p><div class="buttons">' +
+    btn('＋ Beste yükle', 'tab', '1', '', true) +
+    (sketch
+      ? btn('Taslağa dön · ' + esc(JSON.parse(sketch.payload).title || 'İsimsiz'), 'restore', sketch.id)
+      : '') +
+    '</div></section>' +
+    heading('Eserlerin') +
+    '<div class="rack">' +
+    rows.join('') +
+    '</div>'
+  );
+}
+
 // Ana sayfadaki vitrin: mümkünse dört ayrı türden birer beste.
 function picks() {
   const can = me?.role === 'artist' && me.status === 'approved',
     all = can ? state.works : state.catalog,
     first = all.filter((w, i) => all.findIndex((x) => x.genre === w.genre) === i),
-    items = [...first, ...all.filter((w) => !first.includes(w))].slice(0, 4);
+    items = [...first, ...all.filter((w) => !first.includes(w))].slice(0, 4),
+    map = covers();
   $('vitrin').hidden = items.length < 4;
-  $('picks').innerHTML = items
-    .map(
-      (w) =>
-        '<article class="disc">' +
-        (can ? btn('<i>▶</i>', 'listen', w.id) : btn('<i></i>', 'open', 'artist')).replace(
-          '<button',
-          '<button aria-label="' + esc(w.title) + (can ? ' · Dinle' : ' · Dinleme başvurusu') + '"',
-        ) +
-        '<strong>' +
-        esc(w.title) +
-        '</strong><small>' +
-        esc(w.genre) +
-        '</small></article>',
-    )
-    .join('');
+  $('picks').innerHTML = items.map((w) => lp(w, map.get(w.title), can)).join('');
 }
 const vocals = ['Farketmez', 'Kadın', 'Erkek', 'Düet', 'Enstrümantal'];
 labels.Farketmez = 'Her vokale uygun';
@@ -436,7 +811,6 @@ Object.assign(labels, {
   instrumental: 'Enstrümantal',
 });
 tabs.artist.push('Sana özel', 'Beste arıyorum', 'Karşılaştır', 'Ses profilim');
-tabs.composer.push('İlanlar', 'Taslaklar', 'Arşiv ve hak ediş');
 tabs.staff.push('İlan yönetimi', 'Finans', 'Ekip', 'Erişim takibi');
 const permissions = [
   'members',
@@ -625,35 +999,28 @@ function discover() {
   const last = state.progress.find(
     (x) => getWork(x.work) && x.position > 1 && x.position < x.duration - 2,
   );
+  const map = covers();
   const shelf = (name, arr) =>
     arr.length
       ? heading(name) +
-        '<div class="records">' +
+        '<div class="shelf">' +
         arr
           .slice(0, 4)
-          .map(
-            (w) =>
-              '<article class="disc"><button data-do="listen" data-id="' +
-              w.id +
-              '" aria-label="Dinle"><i>▶</i></button><strong>' +
-              esc(w.title) +
-              '</strong><small>' +
-              esc(w.genre) +
-              (fits(w) ? ' · Sesine uygun' : '') +
-              '</small>' +
-              btn('İncele', 'details', w.id) +
-              '</article>',
-          )
+          .map((w) => lp(w, map.get(w.title), true, true))
           .join('') +
         '</div>'
       : '';
   queue = sorted.map((w) => w.id);
   return (
     '<section class="spot"><div class="eyebrow">KİŞİSEL SEÇKİ</div><h2>Bugün ne söylemek istersin?</h2><p>Ses profiline, favorilerine ve son dinlemelerine göre sıralandı.</p>' +
+    '<div class="buttons">' +
     (last
       ? btn('▶ Devam et · ' + esc(getWork(last.work).title), 'resume', last.work, '', true)
-      : btn('Ses profilini düzenle', 'tab', '9')) +
-    '</section>' +
+      : sorted.length
+        ? btn('▶ Dinle · ' + esc(sorted[0].title), 'listen', sorted[0].id, '', true)
+        : '') +
+    btn('Ses profilini düzenle', 'tab', '9') +
+    '</div></section>' +
     shelf('Sana özel', sorted) +
     shelf(
       'Editör seçkisi',
@@ -670,7 +1037,10 @@ function discover() {
 function workspace() {
   const name = roleTab();
   if (me.role === 'staff' && !allowed(tab)) return empty('Bu alana erişiminiz yok.');
-  if (['İlanlar', 'İlan yönetimi', 'Beste arıyorum'].includes(name)) return briefs();
+  if (['İlan yönetimi', 'Beste arıyorum'].includes(name)) return briefs();
+  if (name === 'Talepler' && me.role === 'composer') return wishes() + briefs();
+  if (name === 'Performans') return pulse();
+  if (name === 'Paket ve kazanç') return earnings();
   if (name === 'Sana özel') return discover();
   if (name === 'Ses profilim')
     return form(
@@ -714,35 +1084,6 @@ function workspace() {
         : empty('Keşfet bölümünden en fazla üç eser seçebilirsin.'))
     );
   }
-  if (name === 'Taslaklar')
-    return (
-      state.sketches
-        .map((x) =>
-          line(
-            JSON.parse(x.payload).title || 'İsimsiz taslak',
-            dateTR(x.created),
-            btn('Devam et', 'restore', x.id) + btn('Sil', 'discard', x.id),
-          ),
-        )
-        .join('') || empty('Beste yükle ekranındaki metinleri taslak olarak saklayabilirsin.')
-    );
-  if (name === 'Arşiv ve hak ediş')
-    return (
-      heading('Satılan eserler') +
-      (state.deals
-        .map((x) =>
-          line(
-            x.title,
-            x.share == null ? 'Tahsilat bekleniyor' : tl(x.share),
-            x.paid ? 'Ödendi' : 'Bekliyor',
-          ),
-        )
-        .join('') || empty('Tamamlanan satış yok.')) +
-      heading('Kayıt geçmişi') +
-      state.works
-        .map((w) => line(w.title, dateTR(w.created_at), btn('Sürümler', 'archive', w.id)))
-        .join('')
-    );
   if (name === 'Ekip')
     return (
       heading('Personel', btn('＋ Hesap aç', 'invite', '', '', true)) +
@@ -1155,6 +1496,7 @@ const dateTR = (t) =>
     timeZone: 'Europe/Istanbul',
   });
 let monthly = false;
+const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 function chart() {
   const end = new Date(Date.now() + 10800000),
     points = [];
@@ -1168,8 +1510,9 @@ function chart() {
       n = sum(
         state.stats.filter((r) => r.day.startsWith(key)),
         'n',
-      );
-    points.push({ n, key });
+      ),
+      month = months[d.getUTCMonth()];
+    points.push({ n, name: monthly ? month : d.getUTCDate(), full: monthly ? month : d.getUTCDate() + ' ' + month });
   }
   const max = Math.max(1, ...points.map((p) => p.n));
   return (
@@ -1177,20 +1520,26 @@ function chart() {
     btn(monthly ? 'Günlük görünüm' : 'Aylık görünüm', 'period') +
     '</div><div class="chart">' +
     points
-      .map((p) =>
-        '<div title="' +
-        p.key +
-        '"><b>' +
-        p.n +
-        '</b><svg viewBox="0 0 25 100" preserveAspectRatio="none"><rect x="1" y="' +
-        (99 - (96 * p.n) / max) +
-        '" width="23" height="' +
-        (1 + (96 * p.n) / max) +
-        '" rx="2"/></svg><small>' +
-        monthly
-          ? p.key.slice(5)
-          : p.key.slice(8) + '.' + p.key.slice(5, 7) + '</small></div>',
-      )
+      .map((p) => {
+        const h = p.n ? 4 + (95 * p.n) / max : 1.5;
+        return (
+          '<div title="' +
+          p.full +
+          ' · ' +
+          p.n +
+          ' dinleme"><b>' +
+          (p.n || '') +
+          '</b><svg viewBox="0 0 25 100" preserveAspectRatio="none" aria-hidden="true"><rect class="' +
+          (p.n ? '' : 'none') +
+          '" x="1" y="' +
+          (100 - h) +
+          '" width="23" height="' +
+          h +
+          '"/></svg><small>' +
+          p.name +
+          '</small></div>'
+        );
+      })
       .join('') +
     '</div><small>' +
     (monthly ? 'Son 12 ay' : 'Son 14 gün') +
@@ -1212,19 +1561,34 @@ function details(id) {
     .slice(0, 3);
   modal(
     w.title,
-    '<p>' +
-      esc([w.genre, labels[w.vocal] || w.vocal].join(' · ')) +
-      '</p>' +
+    '<p class="tags"><span>' +
+      [w.genre, w.mood, w.musical_key, w.bpm && w.bpm + ' BPM', labels[w.vocal] || w.vocal]
+        .filter(Boolean)
+        .map(esc)
+        .join('</span><span>') +
+      '</span></p>' +
       (me.role !== 'artist'
-        ? '<p>Söz · ' +
+        ? '<dl><dt>Söz</dt><dd>' +
           esc(w.writer || '—') +
-          '<br>Müzik · ' +
+          '</dd><dt>Müzik</dt><dd>' +
           esc(w.music || '—') +
-          '<br>Yükleme · ' +
+          '</dd><dt>Yükleme</dt><dd>' +
           dateTR(w.created_at) +
-          '</p>' +
-          (w.proof ? '<a href="/api/proof/' + w.id + '" download>Eser belgesini indir ↓</a>' : '')
-        : '') +
+          '</dd></dl>' +
+          (w.proof ? '<p><a href="/api/proof/' + w.id + '" download>Eser belgesini indir ↓</a></p>' : '') +
+          (me.role === 'composer'
+            ? stopList(journey(w)[0], true) +
+              '<p class="news">' +
+              esc(journey(w)[1]) +
+              '</p><div class="buttons">' +
+              btn('▶ Dinle', 'listen', w.id, '', true) +
+              (w.status === 'published' && !w.sold
+                ? btn(w.boosted ? 'Öne çıktı' : 'Öne çıkar', 'boost', w.id)
+                : '') +
+              btn('Sürümler', 'archive', w.id) +
+              '</div>'
+            : '')
+        : btn('▶ Dinle', 'listen', w.id, '', true)) +
       '<h3>Şarkı sözleri</h3><p class="lyrics">' +
       esc(w.lyrics || 'Söz eklenmemiş.') +
       '</p>' +
@@ -1232,6 +1596,7 @@ function details(id) {
         ? '<h3>Benzer besteler</h3>' +
           similar.map(([x]) => line(x.title, esc(x.genre), btn('▶ Dinle', 'listen', x.id))).join('')
         : ''),
+    'work',
   );
 }
 function extendedPanel() {
@@ -1244,7 +1609,7 @@ function extendedPanel() {
         empty('Yeni bildirim yok.'));
     return true;
   }
-  if (view === 'Performans' || view === 'Raporlar') {
+  if (view === 'Raporlar') {
     dest.innerHTML =
       chart() +
       deepStats() +
@@ -1254,8 +1619,7 @@ function extendedPanel() {
           line(w.title, w.plays + ' dinleme · ' + w.likes + ' favori · ' + w.leads + ' talep'),
         )
         .join('');
-    if (me.role === 'staff')
-      dest.innerHTML +=
+    dest.innerHTML +=
         '<h2>İşlem geçmişi</h2>' +
         state.history
           .map((h) =>
@@ -1279,12 +1643,6 @@ function extendedPanel() {
             ),
           )
           .join('');
-    return true;
-  }
-  if (view === 'Gelen talepler') {
-    dest.innerHTML =
-      state.leads.map((r) => line(r.title, dateTR(r.created_at), labels[r.stage])).join('') ||
-      empty('Henüz bir talep yok.');
     return true;
   }
   if (view === 'Kampanyalar') {
@@ -1337,54 +1695,243 @@ function extendedPanel() {
   return false;
 }
 labels.all = 'Tüm üyeler';
+const genres = ['Pop', 'Arabesk', 'Rock', 'Halk müziği', 'Sanat müziği', 'Alternatif', 'Rap', 'Fantezi', 'Slow'],
+  moods = ['Hüzünlü', 'Umutlu', 'Neşeli', 'Dingin', 'Öfkeli', 'Romantik', 'Özlem'];
+const choices = (id, values) =>
+  '<datalist id="' + id + '">' + values.map((v) => '<option value="' + v + '">').join('') + '</datalist>';
+const uploadSteps = ['Kaydını ekle', 'Besteni anlat', 'Kontrol et, gönder'];
 function upload(w = {}) {
+  const step = (i, body) =>
+    '<section class="step"' + (i ? ' hidden' : '') + '>' + body + '</section>';
+  const extra = (title, hint, body) =>
+    '<details><summary>' + title + '<small>' + hint + '</small></summary><div>' + body + '</div></details>';
   return form(
     'upload',
-    (w.id
-      ? hidden('id', w.id)
-      : '<label>Yükleme şekli' +
-        select('package', state.credit ? ['monthly', 'single'] : ['single']) +
-        '</label>') +
-      field('Eser adı', 'title', 'text', 'required maxlength="120" value="' + esc(w.title) + '"') +
-      field('Müzik türü', 'genre', 'text', 'required maxlength="48" value="' + esc(w.genre) + '"') +
-      field('Duygu', 'mood', 'text', 'maxlength="50" value="' + esc(w.mood) + '"') +
-      field('Tempo (BPM)', 'bpm', 'number', 'min="1" max="400" value="' + esc(w.bpm) + '"') +
-      field('Ton', 'key', 'text', 'maxlength="16" value="' + esc(w.musical_key) + '"') +
-      '<label>Vokal' +
-      select('vocal', ['Farketmez', ...vocals.slice(1)], w.vocal) +
-      '</label>' +
-      field('Söz yazarı', 'writer', 'text', 'maxlength="160" value="' + esc(w.writer) + '"') +
-      field('Besteci', 'music', 'text', 'maxlength="160" value="' + esc(w.music || me.name) + '"') +
-      '<label>Şarkı sözleri<textarea name="lyrics" maxlength="12000">' +
-      esc(w.lyrics) +
-      '</textarea></label>' +
-      rangePicker('Eserin vokal aralığı', w) +
-      input(
-        'Satış beklentisi (₺)',
-        'asking',
-        w.asking ? w.asking / 100 : '',
-        'number',
-        'step="0.01" min="0.01"',
+    '<ol class="walk">' +
+      uploadSteps
+        .map(
+          (t, i) =>
+            '<li>' +
+            btn('<b>' + (i + 1) + '</b>' + t, 'step', '', String(i)).replace(
+              '<button',
+              '<button' + (i ? '' : ' aria-current="step"'),
+            ) +
+            '</li>',
+        )
+        .join('') +
+      '</ol>' +
+      step(
+        0,
+        (w.id ? hidden('id', w.id) : state.credit ? '' : hidden('package', 'single')) +
+          '<label class="drop"><input type="file" name="file" required accept="audio/*,.mp3,.wav,.m4a"><i aria-hidden="true"></i><strong>Kaydını seç</strong><small>MP3, WAV veya telefonunun ses kaydı · en fazla 32 MB</small></label>' +
+          (state.marked ? '<small>Filigran açık · Yalnız 16 bit PCM WAV yükle.</small>' : '') +
+          field(
+            'Eserin adı',
+            'title',
+            'text',
+            'required maxlength="120" autocomplete="off" value="' + esc(w.title) + '"',
+          ) +
+          (!w.id && state.credit
+            ? '<label>Yükleme şekli' + select('package', ['monthly', 'single']) + '</label>'
+            : ''),
       ) +
-      area(
-        'Hak sahipleri · her satırda isim | yüzde',
-        'shares',
-        w.shares,
-        'placeholder="Deniz | 60&#10;Ekin | 40"',
+      step(
+        1,
+        '<div class="duo">' +
+          field(
+            'Müzik türü',
+            'genre',
+            'text',
+            'required maxlength="48" list="turler" placeholder="Pop, arabesk, rock…" value="' +
+              esc(w.genre) +
+              '"',
+          ) +
+          field(
+            'Duygusu',
+            'mood',
+            'text',
+            'maxlength="50" list="duygular" placeholder="Hüzünlü, umutlu…" value="' + esc(w.mood) + '"',
+          ) +
+          '</div>' +
+          choices('turler', genres) +
+          choices('duygular', moods) +
+          '<label>Kim söylese yakışır?' +
+          select('vocal', ['Farketmez', ...vocals.slice(1)], w.vocal) +
+          '</label><label>Şarkı sözleri<textarea name="lyrics" maxlength="12000" placeholder="Sözleri buraya yaz. Henüz yoksa boş bırak.">' +
+          esc(w.lyrics) +
+          '</textarea></label>' +
+          (state.localAI ? btn('Yerel modelle söz, tür ve duygu öner', 'localai') : ''),
       ) +
-      field('Sözleşme · PDF, 5 MB', 'contract', 'file', 'accept=".pdf"') +
-      field('Enstrümantal sürüm · 32 MB', 'instrumental', 'file', 'accept=".wav,.mp3"') +
-      field('Eser sahipliği belgesi · PDF, en fazla 5 MB', 'proof', 'file', 'accept=".pdf"') +
-      field('Demo · MP3 veya WAV · en fazla 32 MB', 'file', 'file', 'required accept=".mp3,.wav"') +
-      (state.marked ? '<small>Filigran açık · Yalnız 16 bit PCM WAV yükleyin.</small>' : '') +
-      (state.localAI ? btn('Yerel modelle söz, tür ve duygu öner', 'localai') : '') +
-      btn('Tempo ve ton tahmini', 'analyse') +
-      (w.id ? '' : btn('Metni taslak kaydet', 'sketch')) +
-      '<small>Şarkı sözlerine [00:12] biçiminde zaman ekleyebilirsin. Taslakta dosyalar saklanmaz.</small>' +
-      '<label class="check"><input type="checkbox" required name="rights" value="yes">Bu eseri paylaşma yetkim var.</label>',
+      step(
+        2,
+        '<div class="look"></div>' +
+          extra(
+            'Teknik bilgiler',
+            'Biliyorsan ekle, bilmiyorsan geç.',
+            '<div class="duo">' +
+              field('Tempo (BPM)', 'bpm', 'number', 'min="1" max="400" value="' + esc(w.bpm) + '"') +
+              field('Ton', 'key', 'text', 'maxlength="16" value="' + esc(w.musical_key) + '"') +
+              '</div>' +
+              btn('Tempo ve tonu kayıttan tahmin et', 'analyse') +
+              rangePicker('Eserin vokal aralığı', w),
+          ) +
+          extra(
+            'Söz, müzik ve hak sahipleri',
+            'Başkasıyla birlikte yazdıysan doldur.',
+            '<div class="duo">' +
+              field('Söz yazarı', 'writer', 'text', 'maxlength="160" value="' + esc(w.writer) + '"') +
+              field('Besteci', 'music', 'text', 'maxlength="160" value="' + esc(w.music || me.name) + '"') +
+              '</div>' +
+              area(
+                'Hak sahipleri · her satırda isim | yüzde',
+                'shares',
+                w.shares,
+                'placeholder="Deniz | 60&#10;Ekin | 40"',
+              ) +
+              input(
+                'Satış beklentisi (₺)',
+                'asking',
+                w.asking ? w.asking / 100 : '',
+                'number',
+                'step="0.01" min="0.01"',
+              ),
+          ) +
+          extra(
+            'Belgeler ve ek kayıt',
+            'Varsa ekle. Belgeler PDF, en fazla 5 MB.',
+            field('Eser sahipliği belgesi', 'proof', 'file', 'accept=".pdf"') +
+              field('Sözleşme', 'contract', 'file', 'accept=".pdf"') +
+              field('Enstrümantal sürüm · MP3 veya WAV, 32 MB', 'instrumental', 'file', 'accept=".wav,.mp3"'),
+          ) +
+          '<label class="check"><input type="checkbox" required name="rights" value="yes">Bu eseri paylaşma yetkim var.</label>' +
+          '<small>Ekibimiz onaylamadan eserin katalogda görünmez.</small>',
+      ) +
+      '<div class="turn">' +
+      btn('Geri', 'step', '', 'back').replace('<button', '<button hidden') +
+      btn('Devam', 'step', '', 'next', true) +
+      (w.id ? '' : btn('Taslak kaydet', 'sketch')) +
+      '</div>',
     'İncelemeye gönder',
-  );
+  ).replace('<button class="primary">', '<button class="primary" hidden disabled>');
 }
+// Adımlar arası geçiş: ileri giderken aradaki zorunlu alanlar doluysa geçilir.
+function goStep(f, to) {
+  const steps = [...f.querySelectorAll('.step')],
+    now = steps.findIndex((x) => !x.hidden);
+  let n = to === 'next' ? now + 1 : to === 'back' ? now - 1 : Number(to),
+    bad;
+  for (let i = now; i < n && !bad; i++) {
+    bad = [...steps[i].querySelectorAll('input,select,textarea')].find((x) => !x.validity.valid);
+    if (bad) n = i;
+  }
+  steps.forEach((x, i) => (x.hidden = i !== n));
+  f.querySelectorAll('.walk button').forEach((b, i) => {
+    b.classList.toggle('done', i < n);
+    if (i === n) b.setAttribute('aria-current', 'step');
+    else b.removeAttribute('aria-current');
+  });
+  const [back, next] = f.querySelectorAll('.turn [data-do=step]'),
+    send = f.querySelector(':scope > .primary'),
+    last = n === steps.length - 1;
+  back.hidden = !n;
+  next.hidden = last;
+  send.hidden = !last;
+  send.disabled = !last;
+  if (last) {
+    const w = { id: '', title: f.elements.title.value, genre: f.elements.genre.value };
+    const old = getWork(f.elements.id?.value)?.title;
+    f.querySelector('.look').innerHTML =
+      '<div class="shelf">' +
+      lp(w, covers([w]).get(w.title), false, false).replace('<button', '<button disabled tabindex="-1"') +
+      '</div><p><strong>' +
+      (old ? 'Yenilenen eserin hazır.' : 'Rafta böyle duracak.') +
+      '</strong><span>' +
+      esc(f.querySelector('.drop strong').textContent) +
+      '</span></p>';
+  }
+  if (bad) return bad.reportValidity();
+  if (n !== now) {
+    if ($('modal').open) $('modal').scrollTop = 0;
+    else if (f.getBoundingClientRect().top < 0) f.scrollIntoView({ block: 'start' });
+  }
+}
+// Telefonların ses kaydı (M4A vb.) tarayıcıda WAV'a çevrilir; sunucu yalnız MP3 ve WAV alır.
+async function toWav(file) {
+  const ctx = new AudioContext();
+  let sound;
+  try {
+    sound = await ctx.decodeAudioData(await file.arrayBuffer());
+  } finally {
+    ctx.close();
+  }
+  const rate = sound.duration > 360 ? 24000 : 44100,
+    off = new OfflineAudioContext(1, Math.ceil(sound.duration * rate), rate),
+    src = off.createBufferSource();
+  src.buffer = sound;
+  src.connect(off.destination);
+  src.start();
+  const pcm = (await off.startRendering()).getChannelData(0),
+    view = new DataView(new ArrayBuffer(44 + pcm.length * 2)),
+    text = (at, t) => [...t].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, 'data');
+  view.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++)
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 32767, true);
+  return new File([view], file.name.replace(/\.[^.]+$/, '') + '.wav', { type: 'audio/wav' });
+}
+document.addEventListener('change', async (e) => {
+  const el = e.target;
+  if (!el.matches('.drop input')) return;
+  const box = el.closest('.drop'),
+    say = (a, b) => {
+      box.querySelector('strong').textContent = a;
+      box.querySelector('small').textContent = b;
+    },
+    reject = (why) => {
+      el.value = '';
+      box.classList.remove('ok');
+      say('Başka bir kayıt seç', why);
+    };
+  let file = el.files[0];
+  if (!file) return reject('MP3, WAV veya telefonunun ses kaydı · en fazla 32 MB');
+  const name = file.name;
+  if (!/\.(mp3|wav)$/i.test(name)) {
+    say('Kaydın hazırlanıyor…', name);
+    el.setCustomValidity('Kaydın hazırlanıyor, birkaç saniye bekle.');
+    try {
+      file = await toWav(file);
+    } catch {
+      return reject('Bu dosya açılamadı. MP3, WAV veya telefonunun ses kaydını seç.');
+    } finally {
+      el.setCustomValidity('');
+    }
+    const box2 = new DataTransfer();
+    box2.items.add(file);
+    el.files = box2.files;
+  }
+  if (file.size > 32 * 1024 * 1024) return reject('Bu kayıt 32 MB sınırını aşıyor.');
+  box.classList.add('ok');
+  say(name, 'Kaydın hazır · Değiştirmek için dokun');
+});
+// Kapalı bir bölümde hatalı alan kalırsa bölüm açılır ki uyarı görünsün.
+document.addEventListener('invalid', (e) => e.target.closest('details')?.setAttribute('open', ''), true);
+document.addEventListener('keydown', (e) => {
+  const f = e.target.closest?.('form[data-op=upload]');
+  if (e.key !== 'Enter' || !f || !e.target.matches('input') || f.querySelector(':scope > .primary').hidden === false)
+    return;
+  e.preventDefault();
+  goStep(f, 'next');
+});
 function orders(staff) {
   return (
     state.orders
@@ -1412,11 +1959,18 @@ function panel() {
   )
     return;
   const rows = Array.from(
-    $('panel').querySelectorAll(tab === 2 && me.role === 'staff' ? ':scope > .block' : '.line'),
+    $('panel').querySelectorAll(
+      me.role === 'composer'
+        ? '.lp:not(.ghost)'
+        : tab === 2 && me.role === 'staff'
+          ? ':scope > .block'
+          : '.line',
+    ),
   );
-  if (!rows.length) return;
-  $('panel').insertAdjacentHTML(
-    'afterbegin',
+  // Az eserde arama kutusu kalabalık yapar.
+  if (!rows.length || (me.role === 'composer' && rows.length < 9)) return;
+  (me.role === 'composer' ? $('panel').querySelector('.rack') : $('panel')).insertAdjacentHTML(
+    me.role === 'composer' ? 'beforebegin' : 'afterbegin',
     '<div class="tools browse"><input type="search" placeholder="Bu bölümde ara…" aria-label="Bu bölümde ara" id="lookup"><small id="total"></small></div>',
   );
   const apply = () => {
@@ -1470,65 +2024,8 @@ function renderSection() {
   if (extendedPanel()) return;
   if (me.role === 'artist') return artistArea();
   if (me.role === 'composer') {
-    if (tab === 1)
-      content.innerHTML = '<p>Ekibimiz onaylamadan eserin katalogda görünmez.</p>' + upload();
-    else if (tab === 2)
-      content.innerHTML =
-        '<p>Kalan aylık yükleme hakkı · ' +
-        state.credit +
-        '</p>' +
-        state.passes
-          .map(
-            (p) =>
-              '<p>' +
-              p.remaining +
-              ' hak · Bitiş ' +
-              dateTR(new Date(p.ends_at * 1000).toISOString()) +
-              '</p>',
-          )
-          .join('') +
-        '<div class="grid">' +
-        state.plans
-          .map(
-            (p) =>
-              '<article><h3>' +
-              labels[p.code] +
-              '</h3><p>' +
-              (p.enabled ? money(p.price_kurus) + ' · ' + p.quota + ' eser' : 'Fiyatlandırma kapalı') +
-              '</p>' +
-              (p.code !== 'single' && p.enabled
-                ? btn('Üyelik talep et', 'order', '', p.code)
-                : '<small>' +
-                  (p.code === 'single'
-                    ? 'Ödeme talebi onaylı eserin yanından açılır.'
-                    : '30 günlük yükleme hakkı.') +
-                  '</small>') +
-              '</article>',
-          )
-          .join('') +
-        '</div><h2>Ödeme talepleri</h2>' +
-        orders(false);
-    else
-      content.innerHTML =
-        state.works
-          .map((w) =>
-            line(
-              w.title,
-              esc([w.genre, labels[w.package], w.review_note].filter(Boolean).join(' · ')),
-              btn('Detay', 'details', w.id) +
-                btn('Arşiv', 'archive', w.id) +
-                (w.status === 'published'
-                  ? btn(w.boosted ? 'Öne çıktı' : 'Öne çıkar', 'boost', w.id)
-                  : '') +
-                (w.sold ? 'Satıldı' : labels[w.status]) +
-                (w.status === 'changes'
-                  ? btn('Düzelt', 'edit', w.id)
-                  : w.status === 'draft'
-                    ? btn('Ödeme talebi oluştur', 'order', w.id)
-                    : ''),
-            ),
-          )
-          .join('') || empty('Henüz eser yüklemedin.') + btn('İlk besteni yükle', 'tab', '1', '', true);
+    if (tab === 1) content.innerHTML = heading('Beste yükle') + drafts() + upload();
+    else content.innerHTML = studio();
     return;
   }
   if (tab === 0)
@@ -1647,13 +2144,90 @@ function renderSection() {
         .join('') +
       '</div>';
 }
-function render() {
-  me = state.me;
+// Başlıktaki beste kelimesi bestecinin el yazısıyla, ses kelimesi sanatçının rengiyle yazılır.
+function headline(text) {
   const hero = document.querySelector('.hero h1');
-  hero.textContent = state.site.headline.replace(/\.$/, '');
+  if (hero.dataset.yazi === text) return;
+  hero.dataset.yazi = text;
+  const spot = hero.querySelector('.projektor');
   const dot = document.createElement('span');
   dot.textContent = '.';
-  hero.append(dot);
+  hero.replaceChildren(
+    ...text.split(/(\s+)/).map((w) => {
+      const look = /^beste/i.test(w) ? 'kalem' : /^ses/i.test(w) ? 'ses' : '';
+      if (!look) return w;
+      const em = document.createElement('em');
+      em.className = look;
+      if (look === 'ses') em.append(spot || '', Object.assign(document.createElement('b'), { textContent: w }));
+      else em.textContent = w;
+      return em;
+    }),
+    dot,
+  );
+}
+// Sayfa açılınca "beste" bir kez kalemle yazılır. Her harfin maskesi kalemin izlediği yoldur;
+// bitince çizim kaldırılır, geriye düz yazı kalır.
+async function handwrite() {
+  const em = document.querySelector('.kalem.bekle');
+  if (!em) return;
+  const done = () => {
+    em.querySelector('svg')?.remove();
+    em.classList.remove('bekle');
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  const e = 'M42 86C52 85 62 76 61 71C60 66 48 72 42 82C36 92 36 101 44 100C52 99 62 91 68 82';
+  // [harf, yazıdaki yeri, yolun kayması, yol, başlangıç, süre]
+  const strokes = [
+    ['b', 0, 0, 'M35 49C26 52 14 78 7 94C2 104 14 104 24 94C33 85 38 73 33 72C27 71 18 79 12 86', 0, 0.6],
+    ['e', 30.2, -2, e, 0.62, 0.45],
+    ['s', 53.4, -4, 'M88 77C91 71 86 69 80 70C70 72 62 81 71 84C76 85 87 82 84 90C81 96 72 101 63 104', 1.1, 0.45],
+    ['t', 83.2, -6, 'M119 49C108 62 98 84 96 93C94 102 102 103 108 97C113 93 117 88 121 83', 1.6, 0.4],
+    ['t', 83.2, -6, 'M96 67.500L125 63.500', 2.05, 0.15],
+    ['e', 103.7, 71.5, e, 2.25, 0.45],
+  ];
+  try {
+    await document.fonts.load('400 40px Ephesis', 'beste');
+    if (!document.fonts.check('400 40px Ephesis', 'beste')) return done();
+  } catch {
+    return done();
+  }
+  em.insertAdjacentHTML(
+    'afterbegin',
+    '<svg viewBox="0 0 100 100" aria-hidden="true"><defs>' +
+      strokes
+        .map(
+          ([, , shift, d], i) =>
+            `<mask id="iz${i}" maskUnits="userSpaceOnUse" x="-10" y="35" width="165" height="85"><path pathLength="1" transform="translate(${shift} 0)" d="${d}"/></mask>`,
+        )
+        .join('') +
+      '</defs>' +
+      strokes.map(([letter, x], i) => `<text x="${x}" y="100" mask="url(#iz${i})">${letter}</text>`).join('') +
+      '</svg>',
+  );
+  const paths = [...em.querySelectorAll('mask path')].map((p, i) =>
+    p.animate([{ strokeDashoffset: 1.03 }, { strokeDashoffset: 0 }], {
+      delay: 450 + strokes[i][4] * 1000,
+      duration: strokes[i][5] * 1000,
+      easing: 'ease-in-out',
+      fill: 'both',
+    }),
+  );
+  await Promise.all(paths.map((p) => p.finished)).catch(() => {});
+  done();
+}
+// Beste yazılınca sahne ışığı "sesini"nin üstünde yanar, sondaki nokta kayıt ışığı gibi yanıp söner.
+function sing() {
+  const em = document.querySelector('.ses.bekle');
+  if (!em) return;
+  em.classList.remove('bekle');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  em.classList.add('yan');
+  document.querySelector('.hero h1 span').classList.add('kayit');
+}
+handwrite().then(sing);
+function render() {
+  me = state.me;
+  headline(state.site.headline.replace(/\.$/, ''));
   document.querySelector('.hero p').textContent = state.site.sub;
   $('banner').hidden = !state.site.banner;
   $('banner').textContent = state.site.banner;
@@ -1696,11 +2270,11 @@ function render() {
     esc(me.name) +
     '</h1>' +
     (me.status === 'approved'
-      ? summary() +
+      ? (me.role === 'composer' && tab ? '' : summary()) +
         '<div class="tabs"><div class="eyebrow">ÇALIŞMA ALANI</div>' +
         tabs[me.role]
           .map((t, i) =>
-            !allowed(i)
+            !allowed(i) || (me.role === 'composer' && t === 'Bildirimler')
               ? ''
               : '<button data-do="tab" data-id="' +
                 i +
@@ -1726,6 +2300,13 @@ async function refresh(first = false) {
     desk = !!state.me;
     if (state.me?.role === 'artist') tab = 6;
   }
+  render();
+}
+async function dropDraft(f) {
+  const id = f.dataset.draft;
+  if (!id) return;
+  await api('discard', { id });
+  state.sketches = state.sketches.filter((x) => x.id !== id);
   render();
 }
 async function send(op, b) {
@@ -1808,7 +2389,7 @@ document.addEventListener('click', async (e) => {
     }
     if (open) return openBox(open);
     if (!op) return;
-    if (op === 'briefbox') return modal('Beste arıyorum', briefForm());
+    if (op === 'briefbox') return modal('Beste arıyorum', briefForm(), 'wide');
     if (op === 'noteform')
       return modal(
         'Özel notum',
@@ -1891,11 +2472,15 @@ document.addEventListener('click', async (e) => {
     }
     if (op === 'csv') return csv();
     if (op === 'print') return window.print();
+    if (op === 'step') return goStep(el.closest('form'), value);
     if (op === 'sketch') {
-      const data = Object.fromEntries(new FormData(el.closest('form')));
+      const f = el.closest('form'),
+        data = Object.fromEntries(new FormData(f));
       for (const k of Object.keys(data)) if (typeof data[k] !== 'string') delete data[k];
       await send('sketch', data);
-      tab = 6;
+      // Devam edilen taslak yenisiyle değişir, ikizi kalmaz.
+      await dropDraft(f);
+      tab = 0;
       return render();
     }
     if (op === 'restore') {
@@ -1903,6 +2488,7 @@ document.addEventListener('click', async (e) => {
       tab = 1;
       render();
       const f = document.querySelector('form[data-op=upload]');
+      f.dataset.draft = id;
       for (const [k, v] of Object.entries(draft))
         if (f.elements.namedItem(k)) f.elements.namedItem(k).value = v;
       return;
@@ -1917,7 +2503,7 @@ document.addEventListener('click', async (e) => {
       try {
         const result = await api('analyze', data);
         for (const key of ['lyrics', 'genre', 'mood'])
-          if (result[key] && (!f.elements[key].value || confirm(key + ' alanı değiştirilsin mi?')))
+          if (result[key] && (!f.elements[key].value || (await ask('Alan değiştirilsin mi?', 'Öneri, ' + ({ lyrics: 'söz', genre: 'tür', mood: 'duygu' })[key] + ' alanındaki yazının yerine geçer.', 'Değiştir'))))
             f.elements[key].value = result[key];
         toast('Model önerilerini kontrol edin.');
       } finally {
@@ -1928,11 +2514,19 @@ document.addEventListener('click', async (e) => {
     if (op === 'analyse') return await analyse(el.closest('form'));
     if (
       ['discard', 'payout', 'release', 'boost', 'route', 'moderate'].includes(op) &&
-      !confirm(el.textContent + ' işlemini onaylıyor musun?')
+      !(await ask(el.textContent, 'Bu işlemi onaylıyor musun?'))
     )
       return;
 
     if (op === 'close') return $('modal').close();
+    if (op === 'reveal') {
+      const input = el.previousElementSibling,
+        show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      el.textContent = show ? 'Gizle' : 'Göster';
+      el.setAttribute('aria-label', show ? 'Şifreyi gizle' : 'Şifreyi göster');
+      return;
+    }
     if (op === 'stop') return stop();
     if (op === 'facets') return openFacets(!$('facets').classList.contains('open'));
     if (op === 'tab') {
@@ -1954,7 +2548,7 @@ document.addEventListener('click', async (e) => {
           form('secondoff', currentPassword + codeField, 'Kapat'),
       );
     if (op === 'secondreset') {
-      if (confirm('Bu kişinin telefon kodu silinsin ve oturumu kapansın mı?')) await send(op, { id });
+      if (await ask('Kodlu giriş sıfırlansın mı?', 'Bu kişinin telefon kodu silinir ve oturumu kapanır.', 'Sıfırla')) await send(op, { id });
       return;
     }
     if (op === 'savecodes') {
@@ -1977,7 +2571,7 @@ document.addEventListener('click', async (e) => {
     if (op === 'refresh') return await refresh();
     if (op === 'open') return openBox(id);
     if (['changes', 'request', 'password', 'settle'].includes(op)) return openBox(op, id);
-    if (op === 'edit') return modal('Eserini düzelt', upload(state.works.find((w) => w.id === id)));
+    if (op === 'edit') return modal('Eserini düzelt', upload(state.works.find((w) => w.id === id)), 'wide');
     if (op === 'listen') {
       $('modal').close();
       if (!desk) queue = state.works.map((w) => w.id);
@@ -2017,11 +2611,11 @@ document.addEventListener('click', async (e) => {
       const p = state.plans.find((p) => p.code === (id ? 'single' : value || 'monthly'));
       return modal(
         labels[p.code],
-        '<p>' +
+        '<p class="price">' +
           money(p.price_kurus) +
-          ' · ' +
+          ' <small>' +
           p.quota +
-          ' eser</p><p>Ödeme talebi oluşturulur. Otomatik tahsilat yapılmaz.</p>' +
+          ' eser</small></p><p>Ödeme talebi oluşturulur. Otomatik tahsilat yapılmaz.</p>' +
           form(
             'order',
             hidden('tier', p.code) +
@@ -2033,11 +2627,12 @@ document.addEventListener('click', async (e) => {
     }
     if (
       ['cancel', 'member', 'review', 'dellist', 'expire', 'sale'].includes(op) &&
-      !confirm(
+      !(await ask(
+        el.textContent,
         op === 'sale'
-          ? 'Satış kaydedilecek, eser kaldırılacak ve diğer talepler kapanacak. Onaylıyor musun?'
-          : el.textContent + ' işlemini onaylıyor musun?',
-      )
+          ? 'Satış kaydedilecek, eser kaldırılacak ve diğer talepler kapanacak.'
+          : 'Bu işlemi onaylıyor musun?',
+      ))
     )
       return;
     await send(op === 'cancel' ? 'settle' : op, { id, status: value, cancel: op === 'cancel' });
@@ -2050,16 +2645,23 @@ document.addEventListener('submit', async (e) => {
   const f = e.target,
     d = new FormData(f),
     op = f.dataset.op;
-  const submit = f.querySelector('button.primary');
+  const submit = f.querySelector(':scope > .primary');
   if (submit.disabled) return;
   submit.disabled = true;
+  submit.classList.add('busy');
   try {
     await send(op, op === 'upload' ? d : Object.fromEntries(d));
+    if (op === 'upload') await dropDraft(f);
   } catch (err) {
     showError(err);
   } finally {
     submit.disabled = false;
+    submit.classList.remove('busy');
   }
+});
+// Dışına tıklayınca kapanır; yarım kalan form kaybolmasın diye formlu pencereler kapanmaz.
+$('modal').addEventListener('click', (e) => {
+  if (e.target === $('modal') && !$('content').querySelector('form')) $('modal').close();
 });
 let lastTick = 0,
   played = 0;
@@ -2181,7 +2783,7 @@ async function analyse(f) {
       }
     }
   if (!key || !bpm) throw Error('Bu kayıtta tahmin yapılamadı.');
-  if (confirm('Tahmin: ' + bpm + ' BPM · ' + key + '. Forma aktarılsın mı?')) {
+  if (await ask('Forma aktarılsın mı?', 'Tahmin: ' + bpm + ' BPM · ' + key, 'Aktar')) {
     f.elements.bpm.value = bpm;
     f.elements.key.value = key;
   }
@@ -2198,7 +2800,7 @@ async function followLink() {
     return modal(
       'Yeni şifre belirle',
       '<p>Şifren değişince bütün cihazlardaki oturumların kapanır.</p>' +
-        form('reset', hidden('token', token) + password, 'Şifreyi değiştir'),
+        form('reset', hidden('token', token) + newPassword, 'Şifreyi değiştir'),
     );
   await api('verify', { token });
   await refresh(true);
