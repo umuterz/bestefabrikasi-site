@@ -1096,40 +1096,6 @@ h2 {
   color: #f19bb4;
   font-size: 15px;
 }
-#tour {
-  background: #341720;
-  padding-block: 34px;
-}
-#tour h2 {
-  font-size: clamp(26px, 2.2vw, 38px);
-}
-#tour p {
-  margin: 8px 0 20px;
-  color: #e5cfd6;
-}
-.doors {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-}
-.doors button {
-  text-align: left;
-  background: #4a1d2c;
-  border-color: #ffffff2b;
-  border-radius: 14px;
-  padding: 18px 20px;
-}
-.doors button:hover {
-  background: #5f2438;
-  color: inherit;
-}
-.doors b {
-  display: block;
-  font-size: 18px;
-}
-.doors small {
-  color: #e5cfd6;
-}
 #vitrin .records {
   margin-top: 30px;
 }
@@ -1439,13 +1405,6 @@ footer nav {
   }
 }
 @media (max-width: 560px) {
-  .doors {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .doors button {
-    padding: 13px 16px;
-  }
   #vitrin .disc strong {
     font-size: 19px;
   }
@@ -1482,6 +1441,3 @@ footer nav {
     break-inside: avoid;
   }
 }
-
-.sandbox a { padding: 6px 12px; border-radius: 99px; border: 1px solid #ffffff40; }
-.sandbox a[aria-current] { background: #faf7f4; color: #341720; border-color: #faf7f4; }

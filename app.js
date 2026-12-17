@@ -197,6 +197,12 @@ function openBox(kind, id) {
     return;
   }
   if (state.setup) kind = 'staff';
+  if (state.closed && kind !== 'login')
+    return modal(
+      'Başvurular yakında açılıyor',
+      '<p>Yeni üyelik şu an alınmıyor. Hesabın varsa giriş yapabilirsin.</p>' +
+        btn('Giriş yap', 'open', 'login', '', true),
+    );
   if (kind === 'login')
     return modal(
       'Giriş yap',
@@ -2037,10 +2043,5 @@ async function analyse(f) {
 }
 
 $('q').oninput = $('genre').onchange = catalog;
-// Önizleme ve demo şeridi varsa ana sayfadaki rol kartları da görünür.
-$('tour').hidden = !document.querySelector('.sandbox');
-$('tour').onclick = (e) => {
-  const role = e.target.closest('[data-tour]')?.dataset.tour;
-  if (role) document.querySelector('.sandbox [data-role=' + role + '], .sandbox [data-rol=' + role + ']').click();
-};
+
 refresh(true).catch(showError);
