@@ -3886,6 +3886,9 @@ footer .maker {
   font-style: normal;
   color: #ff5b3a;
 }
+footer .maker span {
+  color: inherit;
+}
 footer .maker:hover {
   color: #fff;
 }
