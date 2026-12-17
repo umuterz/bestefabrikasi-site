@@ -3279,10 +3279,10 @@ form .drop input {
 .now #pace {
   color: #d9cfd3;
 }
-.now .eser {
+.now .sen {
   color: #f3d394;
 }
-.now .sen {
+.now .eser {
   color: #ff8fae;
 }
 .wave {
@@ -3309,15 +3309,20 @@ form .drop input {
 .piyano .kara {
   fill: #1d151a;
 }
+/* Sarı: seçilen ses. Pembe: bestenin o sese sığmayan notaları. */
 .piyano .in,
-.piyano .eser {
+.piyano .sen {
   fill: #e9bf6d;
 }
 .piyano .kara.in {
   fill: #8d6420;
 }
-.piyano .sen {
+.piyano .out,
+.piyano .eser {
   fill: #e0466f;
+}
+.piyano .kara.out {
+  fill: #8a1f41;
 }
 .keys {
   display: flex;
@@ -3375,6 +3380,9 @@ form .drop input {
   padding: 0 clamp(22px, 2.6vw, 42px) 18px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .piyano [data-nota] {
+    transition: fill 0.3s;
+  }
   .piyano .sen {
     transition:
       x 0.35s ease-out,

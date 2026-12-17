@@ -2199,11 +2199,17 @@ document.querySelector('.deck')?.addEventListener('click', (e) => {
       bar = document.querySelector('.piyano .sen');
     bar.setAttribute('x', at(low));
     bar.setAttribute('width', at(high) + 19 - at(low));
-    $('mine').textContent = 'Sen: ' + noteName(low) + ' – ' + noteName(high);
+    for (const x of document.querySelectorAll('[data-nota]')) {
+      const m = Number(x.dataset.nota),
+        mine = m >= low && m <= high;
+      x.classList.toggle('in', mine);
+      x.classList.toggle('out', !mine && m >= 55 && m <= 71); // örnek beste: Sol3 – Si4
+    }
+    $('mine').textContent = name + ': ' + noteName(low) + ' – ' + noteName(high);
     const why = high < 71 ? 'En tiz notaları' : low > 55 ? 'En pes notaları' : '';
     $('fit').textContent = name + (why ? ' aralığını aşıyor' : ' sesine uyuyor');
     $('why').textContent = why
-      ? why + ' aralığının dışında kalıyor. Önerilerinde öne alınmaz.'
+      ? why + ' aralığının dışında, pembe görünüyor. Önerilerinde öne alınmaz.'
       : 'Bestenin bütün notaları aralığının içinde. Önerilerinde öne çıkar.';
   }
 });
