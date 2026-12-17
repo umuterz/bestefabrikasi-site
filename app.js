@@ -16,6 +16,8 @@ const labels = {
   pending: 'Onay bekliyor',
   rejected: 'Reddedildi',
   suspended: 'Askıda',
+  unverified: 'E-posta doğrulanmadı',
+  secondstep: 'Kodlu giriş bekleniyor',
   review: 'İncelemede',
   published: 'Yayında',
   changes: 'Düzeltme istendi',
@@ -129,7 +131,8 @@ async function api(op, body) {
       : {},
   );
   const data = await res.json();
-  if (!res.ok) throw Error(data.error || 'İşlem tamamlanamadı.');
+  if (!res.ok)
+    throw Object.assign(Error(data.error || 'İşlem tamamlanamadı.'), { step: data.step });
   return data;
 }
 function showError(e) {
@@ -145,6 +148,49 @@ function stop() {
   audio.removeAttribute('src');
   audio.load();
   $('player').hidden = true;
+}
+// Telefondan kodlu giriş: kurulum, kapatma ve yedek kodlar
+const codeField = field(
+  'Uygulamadaki 6 haneli kod',
+  'code',
+  'text',
+  'required inputmode="numeric" autocomplete="one-time-code" maxlength="20"',
+);
+const currentPassword = field('Şifren', 'password', 'password', 'required autocomplete="current-password"');
+let pendingLogin = null,
+  recoveryCodes = [];
+function secondBox() {
+  modal(
+    'Kodlu giriş',
+    me.second
+      ? '<p>Açık. Girişte şifrenden sonra telefonundaki kod soruluyor. Telefonunu değiştirdiysen aşağıdan yeniden kur.</p>' +
+          form('secondstart', currentPassword + codeField, 'Yeni telefona kur') +
+          (state.strict ? '' : '<p>' + btn('Kodlu girişi kapat', 'secondoffbox') + '</p>')
+      : '<p>Şifreni başkası öğrense bile telefonun olmadan panele giremez. Telefonuna Google Authenticator veya Microsoft Authenticator kur. iPhone kullanıyorsan Parolalar uygulaması da olur.</p>' +
+          form('secondstart', currentPassword, 'Kuruluma başla'),
+  );
+}
+function secondReply(op, data) {
+  if (op === 'secondstart')
+    return modal(
+      'Karekodu okut',
+      '<p>Doğrulama uygulamasında hesap ekle deyip bu kareyi okut. Sonra uygulamada çıkan kodu yaz.</p><div class="qr">' +
+        data.qr +
+        '</div><p>Okutamıyorsan bu anahtarı elle gir:<br><code>' +
+        esc(data.secret.match(/.{4}/g).join(' ')) +
+        '</code></p>' +
+        form('secondconfirm', codeField, 'Kodu onayla'),
+    );
+  recoveryCodes = data.codes;
+  modal(
+    'Yedek kodlarını sakla',
+    '<p>Kodlu giriş açıldı. Telefonunu kaybedersen bu kodlarla girebilirsin. Her biri bir kez çalışır ve bir daha gösterilmez.</p><pre class="codes">' +
+      data.codes.map(esc).join('\n') +
+      '</pre><div class="buttons">' +
+      btn('Dosya olarak indir', 'savecodes') +
+      btn('Sakladım', 'close', '', '', true) +
+      '</div>',
+  );
 }
 function openBox(kind, id) {
   if (kind === 'info')
@@ -196,6 +242,15 @@ function openBox(kind, id) {
     render();
     return;
   }
+  if (kind === 'forgot')
+    return modal(
+      'Şifreni mi unuttun?',
+      '<p>Hesabının e-posta adresini yaz, sana yeni şifre belirleyebileceğin bir bağlantı gönderelim.</p>' +
+        form('forgot', email, 'Bağlantı gönder') +
+        '<p>' +
+        btn('Girişe dön', 'open', 'login') +
+        '</p>',
+    );
   if (state.setup) kind = 'staff';
   if (state.closed && kind !== 'login')
     return modal(
@@ -207,6 +262,7 @@ function openBox(kind, id) {
     return modal(
       'Giriş yap',
       form('login', email + password, 'Giriş yap') +
+        (state.closed ? '' : '<p>' + btn('Şifremi unuttum', 'open', 'forgot') + '</p>') +
         '<p>İlk kez mi buradasın?</p>' +
         btn('Sanatçı başvurusu', 'open', 'artist') +
         ' ' +
@@ -397,7 +453,7 @@ const permissions = [
   'owner',
 ];
 const allowed = (i) =>
-  me.role !== 'staff' || state.job === 'owner' || state.permissions.includes(permissions[i]);
+  me.role !== 'staff' || state.job === 'owner' || !!state.permissions?.includes(permissions[i]);
 const getWork = (id) => state.works.find((w) => w.id === id);
 const dateDay = () => new Date(Date.now() + 10800000).toISOString().slice(0, 10);
 const tl = (n) => (n ? money(n) : '₺0');
@@ -694,7 +750,7 @@ function workspace() {
         .map((p) =>
           line(
             p.name,
-            esc(p.email) + ' · ' + labels[p.job],
+            esc(p.email) + ' · ' + labels[p.job] + (p.second ? ' · Kodlu giriş açık' : ''),
             p.job === 'owner'
               ? 'Tam yetki'
               : form(
@@ -705,7 +761,7 @@ function workspace() {
                     (p.status === 'approved' ? 'checked' : '') +
                     '>Etkin</label>',
                   'Kaydet',
-                ),
+                ) + (p.second ? btn('Kodu sıfırla', 'secondreset', p.id) : ''),
           ),
         )
         .join('')
@@ -1213,6 +1269,9 @@ function extendedPanel() {
                 broadcast: 'Duyuru',
                 coupon: 'Kupon',
                 expire: 'Kupon kapatma',
+                secondconfirm: 'Kodlu giriş açıldı',
+                secondoff: 'Kodlu giriş kapatıldı',
+                secondreset: 'Kodlu giriş sıfırlandı',
                 settle: 'Ödeme',
                 site: 'Site içeriği',
               }[h.action] || h.action,
@@ -1376,6 +1435,25 @@ function panel() {
 }
 function renderSection() {
   const content = $('panel');
+  if (me.status === 'secondstep') {
+    content.innerHTML =
+      '<h2>Önce girişini koru</h2><p>Panelde üyelerin bilgileri ve yayımlanmamış eserler var. Bu yüzden ekip girişinde şifrenin yanında telefondan kod isteniyor. Kurulum bir kez yapılır.</p><div class="buttons">' +
+      btn('Kodlu girişi kur', 'secondbox', '', '', true) +
+      '</div>';
+    return;
+  }
+  if (me.verified === 0 && ['unverified', 'pending'].includes(me.status)) {
+    content.innerHTML =
+      '<h2>E-postanı doğrula</h2><p>Kayıt olurken yazdığın adrese bir bağlantı gönderdik. 24 saat geçerli. Gelmediyse istenmeyen klasörüne bak.</p>' +
+      (me.role === 'artist'
+        ? '<p>Doğruladıktan sonra ekibimiz başvurunu inceler. Onaylandığında dinlemeye başlayabilirsin.</p>'
+        : '<p>Doğruladıktan sonra beste yüklemeye başlayabilirsin.</p>') +
+      '<div class="buttons">' +
+      btn('Bağlantıyı yeniden gönder', 'resend', '', '', true) +
+      btn('Doğruladım, yenile', 'refresh') +
+      '</div>';
+    return;
+  }
   if (me.status !== 'approved') {
     content.innerHTML =
       '<h2>' +
@@ -1459,7 +1537,9 @@ function renderSection() {
         .map((p) =>
           line(
             p.name,
-            esc([labels[p.role], labels[p.status], p.email, p.phone].join(' · ')) +
+            esc([labels[p.role], labels[p.status], p.verified ? '' : labels.unverified, p.email, p.phone]
+                .filter(Boolean)
+                .join(' · ')) +
               (p.profile_url
                 ? ' · <a target="_blank" rel="noopener noreferrer" href="' +
                   esc(p.profile_url) +
@@ -1607,6 +1687,9 @@ function render() {
       ? btn('Bildirimler · ' + state.alerts.filter((x) => !x.seen).length, 'tab', '5')
       : '') +
     btn('Yenile', 'refresh') +
+    (me.role === 'staff' && !state.closed && me.status === 'approved'
+      ? btn('Kodlu giriş' + (me.second ? ' ✓' : ''), 'secondbox')
+      : '') +
     btn('Şifre', 'password') +
     btn('Çıkış', 'logout') +
     '</div></div><h1>' +
@@ -1646,8 +1729,44 @@ async function refresh(first = false) {
   render();
 }
 async function send(op, b) {
-  await api(op, b);
+  if (op === 'logincode') {
+    b = { ...pendingLogin, code: b.code };
+    op = 'login';
+  }
+  let data;
+  try {
+    data = await api(op, b);
+  } catch (e) {
+    if (op !== 'login' || e.step !== 'code' || b.code) throw e;
+    pendingLogin = b;
+    return modal(
+      'Telefonundaki kodu yaz',
+      '<p>Doğrulama uygulamasında Beste Fabrikası satırındaki kodu gir. Telefonun yanında değilse yedek kodlarından birini kullanabilirsin.</p>' +
+        form('logincode', codeField.replace('Uygulamadaki 6 haneli kod', 'Kod'), 'Giriş yap'),
+    );
+  }
+  pendingLogin = null;
+  if (['secondstart', 'secondconfirm'].includes(op)) {
+    if (op === 'secondconfirm') await refresh();
+    return secondReply(op, data);
+  }
   $('modal').close();
+  if (op === 'forgot')
+    return modal(
+      'E-postanı kontrol et',
+      '<p>' +
+        esc(b.email) +
+        ' adresiyle açılmış bir hesap varsa bağlantıyı gönderdik. 30 dakika geçerli. Birkaç dakika içinde gelmezse istenmeyen klasörüne de bak.</p>',
+    );
+  if (op === 'reset') {
+    desk = false;
+    stop();
+    await refresh();
+    return modal(
+      'Şifren değişti',
+      '<p>Artık yeni şifrenle giriş yapabilirsin.</p>' + btn('Giriş yap', 'open', 'login', '', true),
+    );
+  }
   if (['register', 'login', 'logout', 'upload'].includes(op)) {
     filters = {};
     selectedList = '';
@@ -1664,7 +1783,11 @@ async function send(op, b) {
   if (['review', 'sale'].includes(op)) stop();
   toast(
     {
-      register: 'Hesabın oluşturuldu.',
+      register: me?.verified === 0 ? 'Doğrulama e-postası gönderildi.' : 'Hesabın oluşturuldu.',
+      resend: 'Doğrulama e-postası yeniden gönderildi.',
+      password: 'Şifren değişti.',
+      secondoff: 'Kodlu giriş kapatıldı.',
+      secondreset: 'Kodlu giriş sıfırlandı. Üye yeniden kuracak.',
       login: 'Hoş geldin.',
       logout: 'Çıkış yapıldı.',
       upload: 'Eser incelemeye gönderildi.',
@@ -1820,6 +1943,28 @@ document.addEventListener('click', async (e) => {
       // Telefonda sekmeler üstte sabit kalır; sayfa başına değil sekmenin başına dönülür.
       const narrow = matchMedia('(max-width: 1029px)').matches;
       window.scrollTo(0, narrow ? Math.min(y, $('panel').offsetTop - 70) : 0);
+      return;
+    }
+    if (op === 'resend') return await send('resend', {});
+    if (op === 'secondbox') return secondBox();
+    if (op === 'secondoffbox')
+      return modal(
+        'Kodlu girişi kapat',
+        '<p>Kapatırsan panele yalnızca şifreyle girilir.</p>' +
+          form('secondoff', currentPassword + codeField, 'Kapat'),
+      );
+    if (op === 'secondreset') {
+      if (confirm('Bu kişinin telefon kodu silinsin ve oturumu kapansın mı?')) await send(op, { id });
+      return;
+    }
+    if (op === 'savecodes') {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(
+        new Blob(['Beste Fabrikası yedek kodları\n\n' + recoveryCodes.join('\n') + '\n'], { type: 'text/plain' }),
+      );
+      a.download = 'beste-fabrikasi-yedek-kodlar.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
       return;
     }
     if (op === 'accountbox') return openBox('password');
@@ -2044,4 +2189,25 @@ async function analyse(f) {
 
 $('q').oninput = $('genre').onchange = catalog;
 
-refresh(true).catch(showError);
+// E-postadaki bağlantılar: #dogrula=… ve #sifre=… (# sonrası sunucuya ve kayıtlara hiç gitmez)
+async function followLink() {
+  const [, kind, token] = /^#(dogrula|sifre)=([a-f0-9]{64})$/.exec(location.hash) || [];
+  if (!token) return;
+  history.replaceState(null, '', location.pathname);
+  if (kind === 'sifre')
+    return modal(
+      'Yeni şifre belirle',
+      '<p>Şifren değişince bütün cihazlardaki oturumların kapanır.</p>' +
+        form('reset', hidden('token', token) + password, 'Şifreyi değiştir'),
+    );
+  await api('verify', { token });
+  await refresh(true);
+  if (me) toast('E-posta adresin doğrulandı.');
+  else
+    modal(
+      'E-posta adresin doğrulandı',
+      '<p>Hesabın hazır, giriş yapabilirsin.</p>' + btn('Giriş yap', 'open', 'login', '', true),
+    );
+}
+window.addEventListener('hashchange', () => followLink().catch(showError));
+refresh(true).then(followLink).catch(showError);
