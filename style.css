@@ -1514,12 +1514,6 @@ main h2 {
     background: none;
   }
 }
-.faq {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6%;
-  align-items: center;
-}
 figure {
   margin: 0;
 }
@@ -1527,13 +1521,6 @@ figcaption {
   font-size: 13px;
   color: #a79fa8;
   margin-top: 12px;
-}
-.faq {
-  align-items: start;
-  background: #110d12;
-}
-.faq .actions {
-  margin-top: 22px;
 }
 details {
   border-top: 1px solid #ffffff24;
@@ -1552,24 +1539,6 @@ summary:hover {
 details p {
   margin: 0 4px 20px;
 }
-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 18px;
-  padding-top: 34px;
-}
-footer img {
-  width: 170px;
-  height: auto;
-}
-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0 -14px;
-}
 @media (min-width: 1030px) {
   .inside footer {
     padding-left: calc(235px + 4vw);
@@ -1578,10 +1547,6 @@ footer nav {
 @media (max-width: 900px) {
   .band {
     padding-inline: 5%;
-  }
-  .faq {
-    grid-template-columns: 1fr;
-    gap: 26px;
   }
   header,
   .inside header {
@@ -3418,30 +3383,87 @@ form .drop input {
   letter-spacing: -0.01em;
   color: #faf7f4;
 }
-.say select {
-  appearance: none;
-  field-sizing: content;
-  width: auto;
-  max-width: 100%;
+.pick {
+  position: relative;
+  display: inline-block;
+  line-height: 1.22;
+}
+.pick b {
+  display: block;
   padding: 0 0.95em 0.06em 0.06em;
-  border: 0;
   border-bottom: 2px solid #e9c37c;
-  border-radius: 0;
   background:
     linear-gradient(45deg, transparent 50%, #e9c37c 50%) right 0.34em center / 0.22em 0.22em no-repeat,
     linear-gradient(-45deg, transparent 50%, #e9c37c 50%) right 0.12em center / 0.22em 0.22em no-repeat;
-  font: inherit;
-  letter-spacing: inherit;
+  font-weight: inherit;
   color: #f3d394;
+}
+/* Seçimin kendisi görünmez ve 16px: açılan pencere de bu boyu kullanır. */
+.pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 16px/1.3 system-ui;
+  letter-spacing: 0;
+  color: transparent;
+  appearance: none;
   cursor: pointer;
 }
-.say select:hover {
+.pick:hover b {
   border-color: #fff;
 }
-.say option {
+.pick select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+.pick option {
   font: 16px system-ui;
   color: #faf7f4;
   background: #17151a;
+}
+@supports (appearance: base-select) {
+  .pick select,
+  .pick ::picker(select) {
+    appearance: base-select;
+  }
+  .pick select::picker-icon {
+    display: none;
+  }
+  .pick ::picker(select) {
+    min-width: 168px;
+    max-height: 390px;
+    margin: 8px 0;
+    padding: 6px;
+    border: 1px solid #e9c37c40;
+    border-radius: 12px;
+    background: #17131a;
+    box-shadow: 0 18px 44px #000c;
+  }
+  .pick option {
+    min-height: 0;
+    padding: 9px 12px;
+    border-radius: 7px;
+    background: none;
+    line-height: 1.3;
+  }
+  .pick option:is(:hover, :focus-visible) {
+    background: #ffffff14;
+    outline: 0;
+  }
+  .pick option:checked {
+    color: #f3d394;
+  }
+  .pick option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
 }
 .wishing small {
   display: block;
@@ -3649,6 +3671,391 @@ dialog .paper p {
   }
 }
 
+/* Merak edilenler: gece masasında telefon, yanında sorular. */
+.faq {
+  background:
+    linear-gradient(#0a080c, transparent 140px),
+    linear-gradient(90deg, #0a080c 46%, transparent 72%),
+    linear-gradient(transparent 40vw, #0a080c 60vw),
+    url(sss.jpg) 100% 0 / max(92vw, 1100px) auto no-repeat,
+    #0a080c;
+}
+.asks {
+  width: min(60%, 980px);
+}
+.faq .duet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 clamp(28px, 3.4vw, 60px);
+  margin-top: 34px;
+  align-items: start;
+}
+.faq h3 {
+  margin: 0;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #e9c37c;
+  font-size: 16px;
+  color: #e9c37c;
+}
+.faq details {
+  border: 0;
+  border-bottom: 1px solid #ffffff24;
+}
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 0;
+  list-style: none;
+  font: 600 clamp(19px, 1.4vw, 23px) / 1.35 'Bodoni Moda', 'Bodoni 72', Georgia, serif;
+  color: #faf7f4;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary::after {
+  content: '';
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 0.36em;
+  background:
+    linear-gradient(#e9c37c, #e9c37c) 50% / 100% 1.5px no-repeat,
+    linear-gradient(#e9c37c, #e9c37c) 50% / 1.5px 100% no-repeat;
+  transition: rotate 0.25s;
+}
+.faq details[open] summary::after {
+  rotate: 45deg;
+}
+.faq summary:hover {
+  color: #f3d394;
+}
+.faq details p {
+  margin: 0 30px 22px 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #cfc3c8;
+}
+.faq .go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  margin-top: 44px;
+}
+.faq .go p {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .faq details {
+    interpolate-size: allow-keywords;
+  }
+  .faq details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 0.25s,
+      content-visibility 0.25s allow-discrete;
+  }
+  .faq details[open]::details-content {
+    height: auto;
+  }
+}
+/* Sayfa altı */
+footer {
+  padding: 56px 7% 40px;
+  background: #0a080c;
+}
+.ends {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1fr 1.2fr;
+  gap: 36px 32px;
+  padding-bottom: 36px;
+}
+.sign img {
+  width: 210px;
+  height: auto;
+}
+.sign p {
+  max-width: 30ch;
+  margin: 14px 0 0;
+  font-size: 15px;
+  color: #a99ea5;
+}
+footer nav {
+  display: grid;
+  gap: 0;
+  align-content: start;
+  justify-items: start;
+}
+footer nav b {
+  margin-bottom: 8px;
+  font-size: 15px;
+  color: #e9c37c;
+}
+footer nav :is(a, button) {
+  min-height: 0;
+  margin: 0;
+  padding: 7px 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  color: #cfc5ca;
+}
+footer nav :is(a, button):hover {
+  background: none;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.rights {
+  max-width: none;
+  margin: 0;
+  padding-top: 22px;
+  border-top: 1px solid #ffffff1f;
+  font-size: 13.5px;
+  color: #948a91;
+}
+.consent a {
+  color: #f3d394;
+}
+#crest {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 90vh;
+  pointer-events: none;
+}
+#up {
+  position: fixed;
+  right: 20px;
+  bottom: 22px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e9c37c66;
+  border-radius: 50%;
+  background: #17131ae6;
+  color: #e9c37c;
+  box-shadow: 0 8px 22px #0009;
+}
+#up:hover {
+  border-color: #e9c37c;
+  background: #2a2026;
+  color: #fff;
+}
+/* Medya Ajanı imzası: kendi yazı tipi ve renkleriyle */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 800;
+  font-display: swap;
+  src: url(yazi/bricolage.woff2) format('woff2');
+}
+footer .maker {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: max-content;
+  margin: 34px auto 0;
+  font-size: 14px;
+  text-decoration: none;
+  color: #a99ea5;
+}
+.maker .mark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.maker b {
+  font: 800 23px/1 'Bricolage Grotesque', system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  color: #f4f1ea;
+}
+.maker i {
+  font-style: normal;
+  color: #ff5b3a;
+}
+footer .maker:hover {
+  color: #fff;
+}
+/* Oynatıcı açıkken düğme ve sayfa altı onun üstünde kalır; üyeye kayıt bağlantıları gösterilmez. */
+body:has(#player:not([hidden])) {
+  --oynatici: 84px;
+}
+#up {
+  translate: 0 calc(var(--oynatici, 0px) * -1);
+}
+footer {
+  margin-bottom: var(--oynatici, 0);
+}
+.inside footer nav[aria-label='Katıl'] {
+  display: none;
+}
+/* Politikalar sayfası: menüden seçilen metin görünür. */
+@media (min-width: 1101px) {
+  body.legal:not(.inside) header > .back {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+.legal .back {
+  font-size: 15px;
+  color: #e9c37c;
+}
+.law {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 820px);
+  gap: clamp(28px, 5vw, 80px);
+  justify-content: center;
+  align-items: start;
+  padding: 48px 5% 80px;
+}
+.law nav {
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 0;
+}
+.law nav a {
+  padding: 11px 14px;
+  border-left: 2px solid #ffffff24;
+  font-size: 15px;
+  text-decoration: none;
+  color: #cfc5ca;
+}
+.law nav a:hover {
+  color: #fff;
+}
+.law:not(:has(article:target)) nav a[href='#kosullar'],
+.law:has(#kosullar:target) nav a[href='#kosullar'],
+.law:has(#kvkk:target) nav a[href='#kvkk'],
+.law:has(#gizlilik:target) nav a[href='#gizlilik'],
+.law:has(#telif:target) nav a[href='#telif'],
+.law:has(#iletisim:target) nav a[href='#iletisim'] {
+  border-color: #e9c37c;
+  color: #f3d394;
+}
+.law:has(article:target) article:not(:target),
+.law:not(:has(article:target)) article:not(:first-of-type) {
+  display: none;
+}
+.law .paper {
+  padding: clamp(26px, 4vw, 56px);
+  scroll-margin-top: 160px;
+}
+.law h1 {
+  margin: 0;
+  font: 600 clamp(30px, 3vw, 46px) / 1.12 'Bodoni Moda', Georgia, serif;
+}
+.law h2 {
+  margin: 28px 0 0;
+  font: 600 18px/1.35 system-ui;
+  letter-spacing: 0;
+}
+.law .paper > :is(p, ul, ol) {
+  max-width: 68ch;
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: #3d2a2f;
+}
+.law .paper :is(ul, ol) {
+  display: block;
+  padding-left: 22px;
+  list-style: disc;
+}
+.law .paper ol {
+  list-style: decimal;
+}
+.law .paper li {
+  padding: 0 0 0 4px;
+  margin-top: 5px;
+}
+.law .paper li::before {
+  content: none;
+}
+.law .paper a {
+  color: #8c1e40;
+}
+.law .paper > .fine {
+  margin-top: 30px;
+  font-size: 13.5px;
+  color: #6d575e;
+}
+@media (max-width: 1100px) {
+  .asks {
+    width: auto;
+  }
+  .faq {
+    padding-top: 46vw;
+    background:
+      linear-gradient(#0a080c, transparent 12vw),
+      linear-gradient(transparent 34vw, #0a080c 62vw),
+      url(sss.jpg) 100% 0 / 115vw auto no-repeat,
+      #0a080c;
+  }
+  .ends {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .sign {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .faq {
+    padding-top: 66vw;
+    background:
+      linear-gradient(#0a080c, transparent 16vw),
+      linear-gradient(transparent 52vw, #0a080c 92vw),
+      url(sss.jpg) 100% 0 / 190vw auto no-repeat,
+      #0a080c;
+  }
+  .faq .duet {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .faq .go .actions {
+    width: 100%;
+  }
+  .ends {
+    grid-template-columns: 1fr 1fr;
+  }
+  footer {
+    padding: 44px 5% 84px;
+  }
+  footer nav :is(a, button) {
+    padding: 10px 0;
+  }
+  #up {
+    right: 14px;
+    bottom: 16px;
+  }
+  .law {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 4% 56px;
+  }
+  .law nav {
+    position: static;
+  }
+  .law .paper {
+    scroll-margin-top: 14px;
+  }
+  body:has(#player:not([hidden])) {
+    --oynatici: 170px;
+  }
+}
+
 @media print {
   body:has(#modal[open] .paper) > :not(#modal) {
     display: none !important;
@@ -3667,6 +4074,8 @@ dialog .paper p {
   button,
   .sandbox,
   footer,
+  #up,
+  .law nav,
   #player,
   .metrics:first-of-type {
     display: none !important;

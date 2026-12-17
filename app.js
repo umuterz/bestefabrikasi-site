@@ -378,7 +378,10 @@ function openBox(kind, id) {
                 'required placeholder="https://"',
               )
             : '') +
-          password,
+          password +
+          (kind === 'staff'
+            ? ''
+            : '<small class="consent">Devam ederek <a href="/politikalar.html#kosullar" target="_blank">Kullanım koşullarını</a> kabul edersin. Bilgilerini nasıl işlediğimiz <a href="/politikalar.html#kvkk" target="_blank">KVKK aydınlatma metninde</a> yazar.</small>'),
         kind === 'artist' ? 'Başvuruyu gönder' : 'Hesap oluştur',
       ) +
       (kind === 'staff' ? '' : '<p class="alt split-top">Zaten üye misin? ' + link('Giriş yap', 'login') + '</p>'),
@@ -2445,13 +2448,14 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const { do: op, open, id, value } = el.dataset;
   try {
-    if (['#guven', '#home'].includes(el.getAttribute('href'))) {
+    if (['#guven', '#home', '#sorular'].includes(el.getAttribute('href'))) {
       desk = false;
       render();
       return;
     }
     if (open) return openBox(open);
     if (!op) return;
+    if (op === 'top') return scrollTo({ top: 0 });
     if (op === 'briefbox') return briefBox();
     if (op === 'noteform')
       return modal(
@@ -2704,6 +2708,12 @@ document.addEventListener('click', async (e) => {
     showError(err);
   }
 });
+// İlan cümlesi: büyük yazı seçimi izler, açılan pencere küçük kalır.
+document.querySelectorAll('.pick select').forEach((s) =>
+  s.addEventListener('change', () => (s.previousElementSibling.textContent = s.selectedOptions[0].text)),
+);
+// Yukarı düğmesi, sayfanın ilk ekranı geçilince görünür.
+new IntersectionObserver(([e]) => ($('up').hidden = e.isIntersecting)).observe($('crest'));
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target,
