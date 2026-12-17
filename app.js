@@ -2165,6 +2165,48 @@ function headline(text) {
     dot,
   );
 }
+// "Beste nasıl şarkıya dönüşür" ekrana gelince bir kez canlanır.
+const story = document.querySelector('.story');
+if (story && 'IntersectionObserver' in window) {
+  story.classList.add('bekle');
+  const eye = new IntersectionObserver(
+    ([x]) => {
+      if (!x.isIntersecting) return;
+      eye.disconnect();
+      story.classList.remove('bekle');
+    },
+    { rootMargin: '0px 0px -30% 0px' },
+  );
+  eye.observe(story.querySelector('.scenes'));
+}
+// "Dinlerken karar ver" bölümündeki örnek masa: ton, ses aralığı, karşılaştırma.
+document.querySelector('.deck')?.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b);
+  const { pane, tone, voice } = b.dataset;
+  if (pane) document.querySelectorAll('.pane').forEach((x, i) => (x.hidden = i !== Number(pane)));
+  if (tone) {
+    const n = Number(tone);
+    $('tone').textContent = ['Sol', 'La♭', 'La', 'Si♭', 'Si', 'Do', 'Do♯'][n + 3] + ' minör';
+    $('pace').textContent = Math.round(88 * 2 ** (n / 12)) + ' BPM';
+  }
+  if (voice) {
+    const [low, high] = voice.split('-').map(Number),
+      name = b.textContent,
+      // Beyaz tuşun klavyedeki yeri; aralıkların uçları hep beyaz tuş.
+      at = (m) => (Math.floor(m / 12 - 3) * 7 + [0, 0, 1, 0, 2, 3, 0, 4, 0, 5, 0, 6][m % 12]) * 20,
+      bar = document.querySelector('.piyano .sen');
+    bar.setAttribute('x', at(low));
+    bar.setAttribute('width', at(high) + 19 - at(low));
+    $('mine').textContent = 'Sen: ' + noteName(low) + ' – ' + noteName(high);
+    const why = high < 71 ? 'En tiz notaları' : low > 55 ? 'En pes notaları' : '';
+    $('fit').textContent = name + (why ? ' aralığını aşıyor' : ' sesine uyuyor');
+    $('why').textContent = why
+      ? why + ' aralığının dışında kalıyor. Önerilerinde öne alınmaz.'
+      : 'Bestenin bütün notaları aralığının içinde. Önerilerinde öne çıkar.';
+  }
+});
 // Sayfa açılınca "beste" bir kez kalemle yazılır. Her harfin maskesi kalemin izlediği yoldur;
 // bitince çizim kaldırılır, geriye düz yazı kalır.
 async function handwrite() {
