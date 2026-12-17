@@ -264,7 +264,7 @@ function openBox(kind, id) {
   if (kind === 'info')
     return modal(
       'Nasıl çalışır?',
-      '<ol class="steps"><li><h3>Eserleri keşfet</h3><p>Başlık veya türe göre arama yap. Demoları dinlemek için sanatçı profili oluştur.</p></li><li><h3>Sesini bul</h3><p>Ekibimiz profilini onayladığında demoları dinleyebilir, favorilerine ekleyebilirsin.</p></li><li><h3>Talebini ilet</h3><p>Beğendiğin eser için talep gönder. Görüşmeleri Beste Fabrikası ekibi yönetir.</p></li></ol>',
+      '<ol class="steps"><li><h3>Sanatçı olarak başvur</h3><p>Müzik profilini gönder, ekibimiz incelesin.</p></li><li><h3>Dinle, sesine uyanı bul</h3><p>Onaylandığında bütün besteleri dinleyebilir, türe göre arayabilir, favorilerine ekleyebilirsin.</p></li><li><h3>Talebini ilet</h3><p>Beğendiğin eser için talep gönder. Görüşmeleri Beste Fabrikası ekibi yönetir.</p></li></ol>',
     );
   if (kind === 'password')
     return modal(
@@ -384,33 +384,6 @@ function openBox(kind, id) {
       (kind === 'staff' ? '' : '<p class="alt split-top">Zaten üye misin? ' + link('Giriş yap', 'login') + '</p>'),
     kind === 'staff' ? '' : kind,
   );
-}
-function catalog() {
-  const can = me?.role === 'artist' && me.status === 'approved';
-  const items = (can ? state.works : state.catalog).filter(
-    (w) =>
-      (!$('genre').value || w.genre === $('genre').value) &&
-      tr(w.title + ' ' + w.genre).includes(tr($('q').value)),
-  );
-  $('state').textContent = items.length
-    ? 'Demolar yalnızca onaylı sanatçılara açık.'
-    : state.catalog.length
-      ? 'Eşleşen eser bulunamadı.'
-      : 'Henüz yayımlanmış bir eser yok.';
-  $('list').innerHTML = items
-    .map(
-      (w) =>
-        '<div class="row"><div><b>' +
-        esc(w.title) +
-        '</b><small>' +
-        esc(w.genre) +
-        '</small></div>' +
-        (can
-          ? btn('▶ Dinle', 'listen', w.id, '', true)
-          : btn(me ? 'Panelim' : 'Dinleme başvurusu', 'open', 'artist')) +
-        '</div>',
-    )
-    .join('');
 }
 // Her bestenin kapağı bütün sitede aynıdır: önce türüne uyan, o doluysa en az kullanılan.
 const art = { Pop: 0, Alternatif: 1, Arabesk: 2, Rock: 4, 'Sanat müziği': 5, 'Halk müziği': 7 };
@@ -908,6 +881,19 @@ function briefForm() {
     'İncelemeye gönder',
   );
 }
+// Ana sayfadaki cümleyle seçilenler ilan formuna taşınır.
+const wishKey = 'bf-ilan';
+function briefBox() {
+  modal('Beste arıyorum', briefForm(), 'wide');
+  let w;
+  try {
+    w = JSON.parse(localStorage.getItem(wishKey));
+  } catch {}
+  if (!w) return;
+  const f = $('content').querySelector('form').elements;
+  for (const k of ['genre', 'mood', 'vocal', 'tempo']) f[k].value = w[k] || '';
+  f.title.value = w.mood + ' ' + w.genre + ' bestesi';
+}
 function briefs() {
   const artist = me.role === 'artist',
     staff = me.role === 'staff';
@@ -1289,6 +1275,40 @@ function deepStats() {
       .join('')
   );
 }
+// Bestecinin yazdırabildiği kayıt belgesi: yalnızca sistemde gerçekten tutulan bilgiler.
+function certificate(w) {
+  return modal(
+    'Eser kayıt belgesi',
+    '<div class="paper"><dl>' +
+      [
+        ['Eser', w.title],
+        ['Kaydı yükleyen', me.name],
+        ['Tür', w.genre],
+        ['Söz', w.writer],
+        ['Beste', w.music],
+        ['Belge tarihi', dateTR(new Date().toISOString())],
+      ]
+        .filter(([, v]) => v)
+        .map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>')
+        .join('') +
+      '</dl><h3>Yüklenen dosyalar</h3>' +
+      (w.versions
+        .map(
+          (v) =>
+            '<p><b>' +
+            labels[v.label] +
+            '</b> · ' +
+            dateTR(v.created) +
+            '<br><code>SHA-256 ' +
+            esc(v.digest) +
+            '</code></p>',
+        )
+        .join('') || '<p>Bu eser için dosya kaydı bulunmuyor.</p>') +
+      '<p class="fine">Beste Fabrikası’nın yükleme kayıtlarından hazırlanmıştır; resmî tescil yerine geçmez. Elindeki dosyanın SHA-256 özeti buradakiyle aynıysa, dosya yüklendiği günden beri değişmemiştir.</p></div>' +
+      btn('Yazdır veya PDF kaydet', 'print', '', '', true),
+    'wide',
+  );
+}
 function archive(w) {
   return modal(
     'Kayıt geçmişi',
@@ -1585,6 +1605,7 @@ function details(id) {
               (w.status === 'published' && !w.sold
                 ? btn(w.boosted ? 'Öne çıktı' : 'Öne çıkar', 'boost', w.id)
                 : '') +
+              btn('Kayıt belgesi', 'certificate', w.id) +
               btn('Sürümler', 'archive', w.id) +
               '</div>'
             : '')
@@ -2288,12 +2309,6 @@ function render() {
   $('account').innerHTML = me
     ? btn(desk ? 'Ana sayfa' : 'Panelim', 'desk')
     : btn(state.setup ? 'İlk kurulum' : 'Giriş yap', 'open', 'login');
-  $('genre').innerHTML =
-    '<option value="">Tüm türler</option>' +
-    [...new Set(state.catalog.map((w) => w.genre))]
-      .map((g) => '<option>' + esc(g) + '</option>')
-      .join('');
-  catalog();
   picks();
   if (!desk) {
     $('desk').innerHTML = '';
@@ -2430,14 +2445,14 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const { do: op, open, id, value } = el.dataset;
   try {
-    if (['#katalog', '#home'].includes(el.getAttribute('href'))) {
+    if (['#guven', '#home'].includes(el.getAttribute('href'))) {
       desk = false;
       render();
       return;
     }
     if (open) return openBox(open);
     if (!op) return;
-    if (op === 'briefbox') return modal('Beste arıyorum', briefForm(), 'wide');
+    if (op === 'briefbox') return briefBox();
     if (op === 'noteform')
       return modal(
         'Özel notum',
@@ -2465,6 +2480,7 @@ document.addEventListener('click', async (e) => {
       return await listen(id, false, value);
     }
     if (op === 'archive') return archive(getWork(id));
+    if (op === 'certificate') return certificate(getWork(id));
     if (op === 'invite')
       return modal(
         'Personel hesabı',
@@ -2693,6 +2709,14 @@ document.addEventListener('submit', async (e) => {
   const f = e.target,
     d = new FormData(f),
     op = f.dataset.op;
+  if (op === 'wishing') {
+    localStorage.setItem(wishKey, JSON.stringify(Object.fromEntries(d)));
+    if (me?.role !== 'artist' || me.status !== 'approved') return openBox('artist');
+    desk = true;
+    tab = tabs.artist.indexOf('Beste arıyorum');
+    render();
+    return briefBox();
+  }
   const submit = f.querySelector(':scope > .primary');
   if (submit.disabled) return;
   submit.disabled = true;
@@ -2700,6 +2724,7 @@ document.addEventListener('submit', async (e) => {
   try {
     await send(op, op === 'upload' ? d : Object.fromEntries(d));
     if (op === 'upload') await dropDraft(f);
+    if (op === 'brief') localStorage.removeItem(wishKey);
   } catch (err) {
     showError(err);
   } finally {
@@ -2836,8 +2861,6 @@ async function analyse(f) {
     f.elements.key.value = key;
   }
 }
-
-$('q').oninput = $('genre').onchange = catalog;
 
 // E-postadaki bağlantılar: #dogrula=… ve #sifre=… (# sonrası sunucuya ve kayıtlara hiç gitmez)
 async function followLink() {

@@ -1284,10 +1284,6 @@ main h2 {
 .band p {
   max-width: 60ch;
 }
-.more {
-  color: #f19bb4;
-  font-size: 15px;
-}
 #vitrin + .story {
   padding-top: 20px;
 }
@@ -1518,7 +1514,6 @@ main h2 {
     background: none;
   }
 }
-.wanted,
 .faq {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1532,69 +1527,6 @@ figcaption {
   font-size: 13px;
   color: #a79fa8;
   margin-top: 12px;
-}
-.wanted {
-  background:
-    linear-gradient(90deg, #14060cf2 10%, #14060cb0 60%, #14060c80),
-    url(studio.jpg) center 35% / cover;
-}
-.wanted p {
-  color: #ded5d9;
-}
-.wanted .primary {
-  margin-top: 12px;
-}
-.brief {
-  justify-self: end;
-  width: min(100%, 480px);
-  background: #faf7f4;
-  color: #26161c;
-  border-radius: 16px;
-  padding: 28px;
-}
-.brief small {
-  color: #8c1e40;
-  font-weight: 600;
-}
-.brief h3 {
-  font:
-    600 26px/1.15 'Bodoni 72', 'Bodoni Moda',
-    Georgia,
-    serif;
-  margin: 8px 0 0;
-}
-.wanted .brief p {
-  color: #54434a;
-}
-.brief dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 18px 0 0;
-  border-top: 1px solid #26161c22;
-  padding-top: 16px;
-}
-.brief dt {
-  font-size: 13px;
-  color: #77646b;
-}
-.brief dd {
-  margin: 2px 0 0;
-  font-weight: 600;
-}
-.facts {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 28px;
-  margin-top: 34px;
-}
-.facts article {
-  border-top: 2px solid #af2048;
-  padding-top: 18px;
-}
-.facts p {
-  margin: 8px 0 0;
-  font-size: 15px;
 }
 .faq {
   align-items: start;
@@ -1647,18 +1579,9 @@ footer nav {
   .band {
     padding-inline: 5%;
   }
-  .wanted,
   .faq {
     grid-template-columns: 1fr;
     gap: 26px;
-  }
-  .facts {
-    grid-template-columns: 1fr 1fr;
-    gap: 24px 18px;
-  }
-  .brief {
-    justify-self: stretch;
-    width: auto;
   }
   header,
   .inside header {
@@ -3464,7 +3387,281 @@ form .drop input {
   }
 }
 
+/* Aradığın beste yok mu: ziyaretçi ilan cümlesini kendi kurar. */
+.wanted {
+  display: grid;
+  justify-items: end;
+  align-items: center;
+  min-height: clamp(560px, 54vw, 900px);
+  background:
+    linear-gradient(#0a080c, transparent 16%, transparent 80%, #0a080c),
+    linear-gradient(270deg, #060203, transparent 58%),
+    url(ilan.jpg) -3vw 22% / max(100%, 1060px) auto no-repeat,
+    #060203;
+}
+.wishing {
+  width: min(45%, 640px);
+}
+.wishing .primary {
+  width: auto;
+  justify-self: start;
+}
+.wishing > p {
+  margin: 14px 0 0;
+  font-size: 17px;
+  color: #d9cfd3;
+}
+.wishing .say {
+  max-width: none;
+  margin: 34px 0 30px;
+  font: 600 clamp(26px, 2.5vw, 42px) / 1.62 'Bodoni Moda', 'Bodoni 72', Georgia, serif;
+  letter-spacing: -0.01em;
+  color: #faf7f4;
+}
+.say select {
+  appearance: none;
+  field-sizing: content;
+  width: auto;
+  max-width: 100%;
+  padding: 0 0.95em 0.06em 0.06em;
+  border: 0;
+  border-bottom: 2px solid #e9c37c;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 50%, #e9c37c 50%) right 0.34em center / 0.22em 0.22em no-repeat,
+    linear-gradient(-45deg, transparent 50%, #e9c37c 50%) right 0.12em center / 0.22em 0.22em no-repeat;
+  font: inherit;
+  letter-spacing: inherit;
+  color: #f3d394;
+  cursor: pointer;
+}
+.say select:hover {
+  border-color: #fff;
+}
+.say option {
+  font: 16px system-ui;
+  color: #faf7f4;
+  background: #17151a;
+}
+.wishing small {
+  display: block;
+  margin-top: 20px;
+  max-width: 46ch;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #bdb0b6;
+}
+/* Güvence beyanı: deri masanın üstünde duran belge. */
+.guard {
+  display: grid;
+  align-items: center;
+  min-height: 66vw;
+  background:
+    linear-gradient(#0a080c, transparent 9%, transparent 91%, #0a080c),
+    url(guven.jpg) 50% / cover no-repeat,
+    #0a0506;
+}
+.paper {
+  background: linear-gradient(160deg, #f7efe0, #eadcc4);
+  color: #2a1a1c;
+}
+.guard .paper {
+  position: relative;
+  width: min(60vw, 1080px);
+  margin-left: -0.6vw;
+  padding: clamp(28px, 3.2vw, 56px);
+  box-shadow: 0 30px 60px -18px #000;
+}
+.guard .paper::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border: 1px solid #8c1e4059;
+  pointer-events: none;
+}
+.paper .top {
+  padding-bottom: 20px;
+  border-bottom: 1px solid #2a1a1c40;
+}
+.paper .top small {
+  font-size: 14px;
+  font-weight: 600;
+  color: #8c1e40;
+}
+.paper .top h2 {
+  margin: 4px 0 0;
+  font-size: clamp(34px, 3.4vw, 60px);
+}
+.paper .top p {
+  margin: 8px 0 0;
+  color: #57434a;
+}
+.paper ol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px clamp(24px, 3vw, 52px);
+  margin: 24px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: madde;
+}
+.paper li {
+  counter-increment: madde;
+  position: relative;
+  padding-left: 34px;
+}
+.paper li::before {
+  content: counter(madde);
+  position: absolute;
+  left: 0;
+  top: -0.14em;
+  font: 600 26px / 1.1 'Bodoni Moda', Georgia, serif;
+  color: #8c1e40;
+}
+.paper li h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.paper li p {
+  margin: 5px 0 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #57434a;
+}
+.paper .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+  padding-top: 20px;
+  border-top: 1px solid #2a1a1c40;
+}
+.paper .foot b {
+  font-size: 14px;
+}
+.paper .foot p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #57434a;
+}
+.paper code {
+  font: 13px ui-monospace, Menlo, monospace;
+  color: inherit;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.paper .primary {
+  flex: none;
+}
+.paper .fine {
+  margin: 14px 0 0;
+  max-width: none;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6d575e;
+}
+dialog .paper {
+  margin: 18px 0 22px;
+  padding: clamp(20px, 4vw, 34px);
+}
+dialog .paper dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+  margin: 0 0 22px;
+}
+dialog .paper dt {
+  font-size: 13px;
+  color: #6d575e;
+}
+dialog .paper dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+dialog .paper h3 {
+  margin: 0;
+  padding-top: 18px;
+  border-top: 1px solid #2a1a1c40;
+}
+dialog .paper p {
+  color: #2a1a1c;
+}
+@media (max-width: 1100px) {
+  .wanted {
+    background-position:
+      0 0,
+      0 0,
+      -15vw 22%;
+  }
+  .guard .paper {
+    width: auto;
+    margin: 0;
+  }
+  .guard {
+    min-height: 0;
+    padding-top: 40vw;
+    background:
+      linear-gradient(#0a080c, transparent 10vw, transparent 34vw, #0a080c 62vw),
+      url(guven.jpg) 100% 0 / 150vw auto no-repeat,
+      #0a080c;
+  }
+}
+@media (max-width: 760px) {
+  .wanted {
+    min-height: 0;
+    padding-top: 92vw;
+    background:
+      linear-gradient(#0a080c, transparent 60px),
+      linear-gradient(transparent 66vw, #0a080c 104vw),
+      url(ilan.jpg) -3vw 0 / 172vw auto no-repeat,
+      #0a080c;
+  }
+  .wishing {
+    width: auto;
+    justify-self: stretch;
+  }
+  .wishing .say {
+    margin: 24px 0;
+    font-size: clamp(25px, 7vw, 32px);
+  }
+  .wishing .primary {
+    width: 100%;
+  }
+  .guard {
+    padding-top: 62vw;
+    background:
+      linear-gradient(#0a080c, transparent 16vw, transparent 54vw, #0a080c 96vw),
+      url(guven.jpg) 100% 0 / 235vw auto no-repeat,
+      #0a080c;
+  }
+  .guard .paper {
+    padding: 30px 24px 26px;
+  }
+  .paper ol,
+  dialog .paper dl {
+    grid-template-columns: 1fr;
+  }
+  .paper .foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 @media print {
+  body:has(#modal[open] .paper) > :not(#modal) {
+    display: none !important;
+  }
+  #modal[open]:has(.paper) {
+    position: static;
+    width: auto;
+    max-height: none;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: black;
+  }
   header,
   .tabs,
   button,
