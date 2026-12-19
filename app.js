@@ -261,6 +261,31 @@ function secondReply(op, data) {
   );
 }
 function openBox(kind, id) {
+  if (kind === 'telif') {
+    // Onaylı besteci ve yetkili ekip doğrudan kendi bölümüne gider; diğerleri hizmeti okur.
+    const target = me?.status === 'approved' && { composer: 'Telif kaydı', staff: 'Telif kayıtları' }[me.role];
+    if (target && tabs[me.role].includes(target) && allowed(tabs[me.role].indexOf(target))) {
+      desk = true;
+      tab = tabs[me.role].indexOf(target);
+      render();
+      return scrollTo({ top: 0 });
+    }
+    return modal(
+      'Eserini MESAM ya da MSG’ye kaydettir',
+      '<p>Besteni meslek birliğine kaydettirmek telif gelirinin ilk adımı. Başvuru dosyanı Beste Fabrikası’nda birlikte hazırlıyoruz.</p>' +
+        '<ol class="steps"><li><h3>Bilgilerini ve eserlerini gir</h3><p>Birliği ve üyelik durumunu seç. Eserlerin için hak sahiplerini, payları ve yayın bilgisini yaz; eser bilgileri sitedeki kaydından dolar.</p></li>' +
+        '<li><h3>Telif ekibimiz kontrol etsin</h3><p>Dosyanı inceleriz, eksik varsa sana yazarız ve formları imzaya hazır hale getiririz.</p></li>' +
+        '<li><h3>İmzala, birliğe gönder</h3><p>Formları ıslak imzayla sen gönderirsin. Üyelik ve kayıt kararı birliğe aittir.</p></li></ol>' +
+        '<p><small>Kimlik, adres ve banka bilgilerin şifreli saklanır, yalnızca sen ve yetkili telif danışmanımız görür. Dosya kapanınca silinir. Beste Fabrikası MESAM ya da MSG’nin temsilcisi değildir.</small></p>' +
+        '<div class="buttons">' +
+        (me
+          ? me.role === 'composer'
+            ? btn('Paneline git', 'desk', '', '', true)
+            : ''
+          : link('Besteci kaydı', 'composer') + ' ' + link('Giriş yap', 'login')) +
+        '</div>',
+    );
+  }
   if (kind === 'info')
     return modal(
       'Nasıl çalışır?',
@@ -778,6 +803,7 @@ Object.assign(labels, {
   sales: 'Satış danışmanı',
   finance: 'Muhasebe',
   support: 'Üye destek',
+  rights: 'Telif danışmanı',
   open: 'Yayında',
   sent: 'Sanatçıya iletildi',
   declined: 'Uygun bulunmadı',
@@ -787,7 +813,8 @@ Object.assign(labels, {
   instrumental: 'Enstrümantal',
 });
 tabs.artist.push('Sana özel', 'Beste arıyorum', 'Karşılaştır', 'Ses profilim');
-tabs.staff.push('İlan yönetimi', 'Finans', 'Ekip', 'Erişim takibi');
+tabs.staff.push('İlan yönetimi', 'Finans', 'Ekip', 'Erişim takibi', 'Telif kayıtları');
+tabs.composer.push('Telif kaydı');
 const permissions = [
   'members',
   'music',
@@ -801,6 +828,7 @@ const permissions = [
   'money',
   'owner',
   'owner',
+  'registry',
 ];
 const allowed = (i) =>
   me.role !== 'staff' || state.job === 'owner' || !!state.permissions?.includes(permissions[i]);
@@ -823,7 +851,7 @@ const area = (label, key, value = '', attrs = '') =>
 const block = (title, body) =>
   '<article class="block"><h3>' + esc(title) + '</h3>' + body + '</article>';
 const grid = (body) => '<div class="grid">' + body + '</div>';
-const roleJobs = ['director', 'editor', 'sales', 'finance', 'support'];
+const roleJobs = ['director', 'editor', 'sales', 'finance', 'support', 'rights'];
 const heading = (t, body = '') => '<div class="tools"><h2>' + esc(t) + '</h2>' + body + '</div>';
 const noteName = (n) =>
   ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'][n % 12] +
@@ -1023,11 +1051,427 @@ function discover() {
     (!ws.length ? empty('Henüz onaylı bir eser yok.') : '')
   );
 }
+// Telif kaydı: MESAM / MSG başvuru dosyası. Sunucu kimlik ve IBAN'ı maskeli gönderir;
+// ekip tam numarayı ayrı bir işlemle açar ve bu besteciye görünür.
+const societies = { mesam: 'MESAM', msg: 'MSG', undecided: 'Henüz karar vermedim' };
+const claimKinds = {
+  membership: 'Birliğe üye değilim: üyelik ve eser bildirimi',
+  works: 'Zaten üyeyim: yalnızca eser bildirimi',
+};
+const stages = {
+  draft: 'Taslak',
+  submitted: 'Ekibe gönderildi',
+  review: 'İnceleniyor',
+  missing: 'Eksik var',
+  ready: 'İmzaya hazır',
+  sent: 'Birliğe iletildi',
+  done: 'Tamamlandı',
+  declined: 'Sonuçlanmadı',
+};
+const claimRoles = {
+  composer: 'Besteci',
+  lyricist: 'Söz yazarı',
+  adapter: 'Adaptör / şiir / çevirmen',
+  arranger: 'Aranjör',
+  publisher: 'Editör',
+  subpublisher: 'Alt editör',
+  owner: 'Mali hak sahibi',
+};
+const aiTools = { suno: 'Suno', udio: 'Udio', chatgpt: 'ChatGPT', gemini: 'Gemini', other: 'Diğer' };
+const claimFlow = {
+  submitted: ['review', 'missing', 'declined'],
+  review: ['missing', 'ready', 'declined'],
+  ready: ['sent', 'missing'],
+  sent: ['done', 'declined'],
+};
+const claimLog = {
+  created: 'Dosya açıldı',
+  submitted: 'Ekibe gönderildi',
+  forgot: 'Kişisel bilgiler silindi',
+  revealed: 'kimlik ve banka bilgilerinin tamamını görüntüledi',
+};
+const choose = (name, pairs, current, attrs = '') =>
+  '<select name="' +
+  name +
+  '" ' +
+  attrs +
+  '>' +
+  Object.entries(pairs)
+    .map(
+      ([k, v]) =>
+        '<option value="' + esc(k) + '"' + (k === current ? ' selected' : '') + '>' + esc(v) + '</option>',
+    )
+    .join('') +
+  '</select>';
+const getClaim = (id) => state.claims.find((c) => c.id === id);
+const editableClaim = (c) => ['draft', 'missing'].includes(c.status);
+
+function claimForm(c = {}) {
+  const p = c.personal || {},
+    kind = c.kind || 'membership';
+  return form(
+    'claimsave',
+    (c.id ? hidden('id', c.id) : '') +
+      '<label>Meslek birliği' +
+      choose('society', societies, c.society || 'mesam') +
+      '</label><label>Üyelik durumun' +
+      choose('kind', claimKinds, kind) +
+      '</label>' +
+      input('Ad soyad (kimlikte yazdığı gibi)', 'p_name', p.name, 'text', 'required minlength="2" maxlength="100" autocomplete="name"') +
+      '<fieldset class="claim-works"' +
+      (kind === 'works' ? '' : ' hidden disabled') +
+      '><legend>Üyelik</legend>' +
+      input('Birlikteki üye numaran', 'p_member_no', p.member_no, 'text', 'required maxlength="30"') +
+      '</fieldset><fieldset class="claim-member"' +
+      (kind === 'works' ? ' hidden disabled' : '') +
+      '><legend>Başvuru bilgileri</legend><div class="claim-fields">' +
+      input(
+        'TC kimlik numarası',
+        'p_tc',
+        '',
+        'text',
+        'inputmode="numeric" pattern="[0-9 ]{11,13}" maxlength="13" autocomplete="off" ' +
+          (p.tc ? 'placeholder="' + esc(p.tc) + ' · değişmeyecekse boş bırak"' : 'required'),
+      ) +
+      input('Doğum tarihi', 'p_birth', p.birth, 'date', 'required') +
+      input('Telefon', 'p_phone', p.phone, 'tel', 'required autocomplete="tel"') +
+      area('İkamet adresi', 'p_address', p.address, 'required minlength="10" maxlength="300"') +
+      input('Banka', 'p_bank', p.bank, 'text', 'required maxlength="60"') +
+      input(
+        'IBAN',
+        'p_iban',
+        '',
+        'text',
+        'maxlength="34" autocomplete="off" ' +
+          (p.iban ? 'placeholder="' + esc(p.iban) + ' · değişmeyecekse boş bırak"' : 'required placeholder="TR"'),
+      ) +
+      '</div><small>Telif ödemeleri birlik tarafından bu hesaba yapılır. Numaralar şifreli saklanır, sonra ekranda yalnızca son haneleri görünür.</small></fieldset>' +
+      '<label class="check"><input type="checkbox" name="consent" required>Bilgilerimin başvuru dosyamı hazırlamak için Beste Fabrikası telif ekibince işlenmesini onaylıyorum. Dosya kapanınca kimlik ve banka bilgilerim silinir.</label>',
+    c.id ? 'Bilgileri kaydet' : 'Dosyayı aç',
+  );
+}
+
+function holderRow(i, h = {}) {
+  return (
+    '<div class="holder">' +
+    choose('h_role_' + i, claimRoles, h.role || (i ? 'lyricist' : 'composer'), 'aria-label="Görev"') +
+    '<input name="h_name_' + i + '" aria-label="Ad soyad" placeholder="Ad soyad" maxlength="100" value="' + esc(h.name || '') + '">' +
+    '<input name="h_perf_' + i + '" aria-label="Temsili pay" inputmode="decimal" placeholder="%" value="' + esc(h.perf ?? '') + '">' +
+    '<input name="h_mech_' + i + '" aria-label="Mekanik pay" inputmode="decimal" placeholder="%" value="' + esc(h.mech ?? '') + '">' +
+    '</div>'
+  );
+}
+
+// Besteci eseri seçince sitedeki bilgilerle doldurulur; önceki beyan varsa o açılır.
+function claimWorkForm(c, workId) {
+  const w = getWork(workId) || {},
+    saved = c.works.find((x) => x.work === workId);
+  let d = saved;
+  if (!d) {
+    const music = (w.music || me.name).trim(),
+      writer = (w.writer || '').trim();
+    d = {
+      title: w.title,
+      genre: w.genre,
+      first_line: (w.lyrics || '').split('\n').map((x) => x.replace(/^\[\d+:\d+(\.\d+)?\]\s*/, '').trim()).find(Boolean) || '',
+      holders: writer
+        ? [
+            { role: 'composer', name: music, perf: 50, mech: 50 },
+            { role: 'lyricist', name: writer, perf: 50, mech: 50 },
+          ]
+        : [{ role: 'composer', name: music, perf: 100, mech: 100 }],
+    };
+  }
+  const rows = Math.max(6, (d.holders || []).length);
+  return form(
+    'claimwork',
+    hidden('id', c.id) +
+      hidden('work', workId) +
+      '<div class="claim-fields">' +
+      input('Eser adı', 'title', d.title, 'text', 'required maxlength="150"') +
+      input('Orijinal eser adı (adapte ise)', 'original', d.original, 'text', 'maxlength="150"') +
+      input('İlk satır', 'first_line', d.first_line, 'text', 'required maxlength="200"') +
+      input('Müzik türü', 'genre', d.genre, 'text', 'required maxlength="60"') +
+      input('Süre (dk:sn)', 'duration', d.duration, 'text', 'required pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="3:45"') +
+      '</div><fieldset><legend>Yayın (varsa)</legend><div class="claim-fields">' +
+      input('İcracı', 'performer', d.performer, 'text', 'maxlength="150"') +
+      input('Yayın yılı', 'year', d.year, 'text', 'inputmode="numeric" pattern="[0-9]{4}" maxlength="4"') +
+      input('Yapımın adı', 'production', d.production, 'text', 'maxlength="150"') +
+      input('Yapım kodu', 'code', d.code, 'text', 'maxlength="40"') +
+      input('Yayın bağlantısı', 'link', d.link, 'url', 'maxlength="350" placeholder="https://"') +
+      '</div><small>Birliğe üye olmak için en az bir eserinin dijital platformda, albümde, radyo ya da TV’de yayımlanmış olması istenir.</small></fieldset>' +
+      '<fieldset><legend>Yapay zekâ</legend><label>Beste ya da sözde yapay zekâ katkısı var mı?' +
+      choose('ai', { no: 'Hayır', yes: 'Evet' }, d.ai ? 'yes' : 'no') +
+      '</label><div class="claim-ai"' +
+      (d.ai ? '' : ' hidden') +
+      '><div class="buttons">' +
+      Object.entries(aiTools)
+        .map(
+          ([k, v]) =>
+            '<label class="check"><input type="checkbox" name="ai_' + k + '"' + (d.ai_tools?.includes(k) ? ' checked' : '') + '>' + v + '</label>',
+        )
+        .join('') +
+      '</div>' +
+      input('Diğer aracın adı', 'ai_other_name', d.ai_other, 'text', 'maxlength="60"') +
+      input('Yapay zekâ payı (%)', 'ai_share', d.ai_share || '', 'text', 'inputmode="decimal"') +
+      '<small>Birlik, yapay zekâ katkısı varsa payın yazılmasını ister; %0 kabul edilmez.</small></div></fieldset>' +
+      '<fieldset class="holders"><legend>Hak sahipleri ve paylar</legend><div class="holder head"><span>Görev</span><span>Ad soyad</span><span>Temsili %</span><span>Mekanik %</span></div>' +
+      Array.from({ length: rows }, (_, i) => holderRow(i, d.holders?.[i])).join('') +
+      '<small class="totals"></small></fieldset>',
+    'Beyanı kaydet',
+  );
+}
+
+function shareTotals(f) {
+  let perf = 0,
+    mech = 0;
+  for (let i = 0; f.elements['h_name_' + i]; i++) {
+    if (!f.elements['h_name_' + i].value.trim()) continue;
+    perf += Number(f.elements['h_perf_' + i].value.replace(',', '.')) || 0;
+    mech += Number(f.elements['h_mech_' + i].value.replace(',', '.')) || 0;
+  }
+  const r = (n) => Math.round(n * 100) / 100;
+  f.querySelector('.totals').textContent =
+    'Toplam temsili %' + r(perf) + ' · mekanik %' + r(mech) + (r(perf) === 100 && r(mech) === 100 ? ' ✓' : ' · ikisi de %100 olmalı');
+}
+
+const personalLines = (p) =>
+  !p
+    ? '<p class="empty">Kişisel bilgiler silindi.</p>'
+    : p.unreadable
+      ? '<p class="empty">Kişisel bilgiler okunamadı. Ekip anahtarı kontrol etmeli.</p>'
+      : [
+          ['Ad soyad', p.name],
+          ['Üye no', p.member_no],
+          ['TC kimlik', p.tc],
+          ['Doğum tarihi', p.birth],
+          ['Telefon', p.phone],
+          ['Adres', p.address],
+          ['Banka', p.bank],
+          ['IBAN', p.iban],
+        ]
+          .filter(([, v]) => v)
+          .map(([k, v]) => '<p><strong>' + k + ':</strong> ' + esc(v) + '</p>')
+          .join('');
+
+function declarationTable(d) {
+  const rows = [
+    ['Eser adı', d.title],
+    ['Orijinal eser adı', d.original],
+    ['İlk satır', d.first_line],
+    ['Müzik türü', d.genre],
+    ['Süre', d.duration],
+    ['İcracı', d.performer],
+    ['Yayın yılı', d.year],
+    ['Yapımın adı', d.production],
+    ['Yapım kodu', d.code],
+    ['Yayın bağlantısı', d.link],
+    ['Ses dosyası', 'Var (Beste Fabrikası’nda kayıtlı)'],
+    [
+      'Yapay zekâ katkısı',
+      d.ai
+        ? 'Evet · ' + d.ai_tools.map((t) => (t === 'other' ? d.ai_other || 'Diğer' : aiTools[t])).join(', ') + ' · pay %' + d.ai_share
+        : 'Hayır',
+    ],
+  ].filter(([, v]) => v);
+  return (
+    '<table class="claim-table"><tbody>' +
+    rows.map(([k, v]) => '<tr><th>' + k + '</th><td>' + esc(v) + '</td></tr>').join('') +
+    '</tbody></table><table class="claim-table"><thead><tr><th>Görev</th><th>Ad soyad</th><th>Temsili %</th><th>Mekanik %</th></tr></thead><tbody>' +
+    (d.holders || [])
+      .map((h) => '<tr><td>' + claimRoles[h.role] + '</td><td>' + esc(h.name) + '</td><td>' + h.perf + '</td><td>' + h.mech + '</td></tr>')
+      .join('') +
+    '</tbody></table>'
+  );
+}
+
+function claimPaper(c, personal = c.personal) {
+  return (
+    '<div class="paper"><p>' +
+    esc(societies[c.society]) +
+    ' · ' +
+    esc(claimKinds[c.kind]) +
+    ' · ' +
+    stages[c.status] +
+    '</p>' +
+    (c.composer_name ? '<p><strong>Besteci hesabı:</strong> ' + esc(c.composer_name) + '</p>' : '') +
+    '<h3>Kişisel bilgiler</h3>' +
+    personalLines(personal) +
+    c.works.map((d) => '<h3>Eser bildirimi · ' + esc(d.title || '') + '</h3>' + (d.unreadable ? empty('Okunamadı.') : declarationTable(d))).join('') +
+    '<p><small>Bu özet ' +
+    'MESAM ve MSG’nin ortak Eser Bildirim Formu’ndaki alanlara göre hazırlanmıştır. Formlar ıslak imzalı olarak birliğe gönderilir.</small></p></div>' +
+    '<div class="buttons">' +
+    btn('Yazdır', 'print', '', '', true) +
+    '</div>'
+  );
+}
+
+const claimHistory = (c) =>
+  c.history
+    .map(
+      (h) =>
+        '<li>' +
+        dateTR(new Date(h.created * 1000).toISOString()) +
+        ' · ' +
+        (h.who === 'team' ? 'Ekip: ' : '') +
+        esc(claimLog[h.action] || stages[h.action] || h.action) +
+        (h.note ? ' — ' + esc(h.note) : '') +
+        '</li>',
+    )
+    .join('');
+
+function composerClaims() {
+  const docs = [
+    'İki adet vesikalık fotoğraf',
+    'İkametgâh belgesi',
+    'Nüfus cüzdanının ön ve arka fotokopisi',
+    'Üyeliğe giriş başvuru formu, kişisel verilerin işlenmesi onay formu ve iki adet yetki belgesi (ıslak imzalı)',
+    'Banka dilekçesi',
+    'Her eser için Eser Bildirim Formu, söz ya da nota, varsa ses kaydı',
+  ];
+  return (
+    heading('MESAM / MSG kaydı', btn('Yeni dosya aç', 'claimnew', '', '', true)) +
+    '<article class="block claim-intro"><p>Eserlerini meslek birliğine kaydettirmen için başvuru dosyanı birlikte hazırlıyoruz. Bilgilerini ve eser beyanlarını buraya gir; telif ekibimiz kontrol eder, eksikleri yazar, formları imzaya hazır hale getirir. Formları sen imzalayıp birliğe gönderirsin. Üyelik ve kayıt kararı birliğe aittir; Beste Fabrikası MESAM ya da MSG’nin temsilcisi değildir.</p>' +
+    '<p>Kimlik, adres ve banka bilgilerin şifreli saklanır. Yalnızca sen ve yetkili telif danışmanımız görür; ekip tam numaraları her açtığında dosyanın geçmişinde yazar. Dosya kapanınca kimlik ve banka bilgilerin silinir, istersen daha önce kendin silebilirsin.</p>' +
+    '<details><summary>Üyelik için birliğin istediği belgeler</summary><ul><li>' +
+    docs.join('</li><li>') +
+    '</li></ul><small>Liste MESAM’ın sitesindeki başvuru sayfasından alındı. Belgeler ve ücretler değişebilir; birliğin güncel duyurusunu esas al.</small></details></article>' +
+    (state.claims.length
+      ? state.claims
+          .map(
+            (c) =>
+              '<article class="block claim"><div class="tools"><h3>' +
+              esc(societies[c.society]) +
+              ' · ' +
+              (c.kind === 'membership' ? 'Üyelik ve eser bildirimi' : 'Eser bildirimi') +
+              '</h3><span class="stage ' +
+              c.status +
+              '">' +
+              stages[c.status] +
+              '</span></div>' +
+              (c.works.length
+                ? c.works
+                    .map((w) =>
+                      line(
+                        w.title,
+                        w.unreadable ? 'Beyan okunamadı.' : (w.holders || []).map((h) => esc(h.name) + ' (' + claimRoles[h.role] + ')').join(', '),
+                        editableClaim(c)
+                          ? btn('Düzenle', 'claimworkform', c.id, w.work) + btn('Çıkar', 'claimdrop', c.id, w.work)
+                          : '',
+                      ),
+                    )
+                    .join('')
+                : empty('Henüz eser eklenmedi.')) +
+              '<div class="buttons">' +
+              (editableClaim(c)
+                ? btn('Eser ekle', 'claimpick', c.id) +
+                  btn('Bilgilerimi düzenle', 'claimedit', c.id) +
+                  btn(c.status === 'missing' ? 'Düzelttim, tekrar gönder' : 'Ekibe gönder', 'claimsubmit', c.id, '', true)
+                : '') +
+              btn('Özet', 'claimprint', c.id) +
+              (c.personal ? btn('Kişisel bilgilerimi sil', 'claimforget', c.id) : '') +
+              btn('Dosyayı sil', 'claimdelete', c.id) +
+              '</div><ul class="claim-log">' +
+              claimHistory(c) +
+              '</ul></article>',
+          )
+          .join('')
+      : empty('Henüz dosyan yok. Yeni dosya açarak başla.'))
+  );
+}
+
+function staffClaims() {
+  return (
+    heading('Telif kayıtları') +
+    (state.claims.length
+      ? state.claims
+          .map(
+            (c) =>
+              '<article class="block claim"><div class="tools"><h3>' +
+              esc(c.composer_name) +
+              ' · ' +
+              esc(societies[c.society]) +
+              '</h3><span class="stage ' +
+              c.status +
+              '">' +
+              stages[c.status] +
+              '</span></div><p>' +
+              esc(claimKinds[c.kind]) +
+              ' · ' +
+              esc([c.composer_email, c.composer_phone].filter(Boolean).join(' · ')) +
+              ' · Güncelleme ' +
+              dateTR(new Date(c.updated * 1000).toISOString()) +
+              '</p><details><summary>Kişisel bilgiler (maskeli)</summary>' +
+              personalLines(c.personal) +
+              '</details>' +
+              c.works.map((w) => line(w.title, w.unreadable ? 'Okunamadı.' : (w.holders || []).map((h) => esc(h.name) + ' %' + h.perf + '/%' + h.mech).join(', '))).join('') +
+              '<div class="buttons">' +
+              btn('Özet', 'claimprint', c.id) +
+              (c.personal && !c.personal.unreadable ? btn('Tam kimlik ve IBAN’ı aç', 'claimreveal', c.id) : '') +
+              '</div>' +
+              (claimFlow[c.status]
+                ? form(
+                    'claimstatus',
+                    hidden('id', c.id) +
+                      '<label>Yeni aşama' +
+                      choose('status', Object.fromEntries(claimFlow[c.status].map((s) => [s, stages[s]]))) +
+                      '</label>' +
+                      area('Besteciye not (eksik varsa zorunlu)', 'note', '', 'maxlength="1000"'),
+                    'Aşamayı kaydet',
+                  )
+                : '') +
+              '<ul class="claim-log">' +
+              claimHistory(c) +
+              '</ul></article>',
+          )
+          .join('')
+      : empty('Gönderilmiş dosya yok.'))
+  );
+}
+
+async function claimClick(op, id, value) {
+  const c = id ? getClaim(id) : null;
+  if (op === 'claimnew') return modal('Yeni telif kaydı dosyası', claimForm());
+  if (op === 'claimedit') return modal('Başvuru bilgileri', claimForm(c));
+  if (op === 'claimpick') {
+    const left = state.works.filter((w) => !c.works.some((x) => x.work === w.id));
+    return modal(
+      'Hangi eseri ekleyelim?',
+      left.length
+        ? left.map((w) => line(w.title, esc(w.genre || ''), btn('Seç', 'claimworkform', c.id, w.id, true))).join('')
+        : empty('Bütün eserlerin bu dosyada. Önce Beste yükle bölümünden eser ekleyebilirsin.'),
+    );
+  }
+  if (op === 'claimworkform') {
+    modal('Eser bildirimi · ' + (getWork(value)?.title || ''), claimWorkForm(c, value), 'wide');
+    return shareTotals($('content').querySelector('form'));
+  }
+  if (op === 'claimprint') return modal('Dosya özeti', claimPaper(c), 'wide');
+  if (op === 'print') return print();
+  if (op === 'claimreveal') {
+    if (!(await ask('Tam bilgiler açılsın mı?', 'TC kimlik ve IBAN numarasının tamamı görünür. Bu işlem dosyanın geçmişine yazılır ve besteci görür.', 'Aç')))
+      return;
+    const { personal } = await api('claimreveal', { id });
+    await refresh();
+    return modal('Dosya özeti · tam bilgiler', claimPaper(getClaim(id), personal), 'wide');
+  }
+  const confirm = {
+    claimdrop: ['Eser dosyadan çıkarılsın mı?', 'Bu esere ait beyan silinir.'],
+    claimsubmit: ['Dosya ekibe gönderilsin mi?', 'Ekip inceleme yaparken dosyayı değiştiremezsin. Eksik olursa sana yazarız.'],
+    claimforget: ['Kişisel bilgilerin silinsin mi?', 'Kimlik, adres ve banka bilgilerin kalıcı olarak silinir. Dosya ekipteyse eksik aşamasına döner.'],
+    claimdelete: ['Dosya tamamen silinsin mi?', 'Kişisel bilgiler, eser beyanları ve geçmiş kalıcı olarak silinir. Birliğe gönderdiğin evraklar bundan etkilenmez.'],
+  }[op];
+  if (!confirm || !(await ask(confirm[0], confirm[1], 'Onayla'))) return;
+  await send(op, { id, work: value });
+}
+
 function workspace() {
   const name = roleTab();
   if (me.role === 'staff' && !allowed(tab)) return empty('Bu alana erişiminiz yok.');
   if (['İlan yönetimi', 'Beste arıyorum'].includes(name)) return briefs();
   if (name === 'Talepler' && me.role === 'composer') return wishes() + briefs();
+  if (name === 'Telif kaydı') return composerClaims();
+  if (name === 'Telif kayıtları') return staffClaims();
   if (name === 'Performans') return pulse();
   if (name === 'Paket ve kazanç') return earnings();
   if (name === 'Sana özel') return discover();
@@ -1913,6 +2357,21 @@ async function toWav(file) {
     view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 32767, true);
   return new File([view], file.name.replace(/\.[^.]+$/, '') + '.wav', { type: 'audio/wav' });
 }
+// Telif kaydı formlarında üyelik durumu ve yapay zekâ seçimi ilgili alanları açar; pay toplamı canlı hesaplanır.
+document.addEventListener('change', (e) => {
+  const el = e.target,
+    f = el.form;
+  if (f?.dataset.op === 'claimsave' && el.name === 'kind')
+    for (const [cls, show] of [['.claim-member', el.value === 'membership'], ['.claim-works', el.value === 'works']]) {
+      const box = f.querySelector(cls);
+      box.hidden = box.disabled = !show;
+    }
+  if (f?.dataset.op === 'claimwork' && el.name === 'ai') f.querySelector('.claim-ai').hidden = el.value !== 'yes';
+});
+document.addEventListener('input', (e) => {
+  const f = e.target.form;
+  if (f?.dataset.op === 'claimwork' && /^h_/.test(e.target.name)) shareTotals(f);
+});
 document.addEventListener('change', async (e) => {
   const el = e.target;
   if (!el.matches('.drop input')) return;
@@ -2440,6 +2899,12 @@ async function send(op, b) {
       upload: 'Eser incelemeye gönderildi.',
       request: 'Talebin ekibe ulaştı.',
       order: 'Ödeme talebi oluşturuldu. Tahsilat yapılmadı.',
+      claimsave: 'Dosya kaydedildi. Şimdi eserlerini ekle.',
+      claimwork: 'Eser beyanı kaydedildi.',
+      claimsubmit: 'Dosya telif ekibine gönderildi.',
+      claimforget: 'Kişisel bilgilerin silindi.',
+      claimdelete: 'Dosya silindi.',
+      claimstatus: 'Aşama kaydedildi, besteciye bildirildi.',
     }[op] || 'Kaydedildi.',
   );
 }
@@ -2457,6 +2922,7 @@ document.addEventListener('click', async (e) => {
     if (!op) return;
     if (op === 'top') return scrollTo({ top: 0 });
     if (op === 'briefbox') return briefBox();
+    if (op.startsWith('claim') || op === 'print') return await claimClick(op, id, value);
     if (op === 'noteform')
       return modal(
         'Özel notum',
